@@ -1,0 +1,2255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP-NOW Gateway WebSerial Console</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Top Navigation & Connection Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+          <i data-lucide="radio" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold text-slate-100 leading-tight">ESP-NOW Gateway Console</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span id="connDot" class="inline-block w-2 h-2 rounded-full bg-slate-500"></span>
+            <span id="connStatus">Disconnected</span>
+            <span class="text-slate-600">|</span>
+            <span id="protoBadge" class="font-mono-code text-sky-400/90">proto v1 · COBS + CRC16</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="baudSelect" aria-label="Baud rate" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-2 focus:outline-none focus:border-sky-500 font-mono-code">
+          <option value="115200" selected>115200 baud</option>
+          <option value="460800">460800 baud</option>
+          <option value="921600">921600 baud</option>
+        </select>
+
+        <button id="btnConnectUsb" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition shadow-sm">
+          <i data-lucide="usb" class="w-3.5 h-3.5"></i>
+          <span id="btnConnectUsbText">Connect USB</span>
+        </button>
+
+        <button id="btnDemoMode" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+          <i data-lucide="cpu" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span id="btnDemoModeText">Start Demo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Gateway Controls Strip -->
+    <div class="border-t border-slate-800/70 bg-slate-900/60">
+      <div class="max-w-7xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-3 text-slate-300">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="text-slate-500">GW MAC:</span>
+            <span id="gwMac" class="font-mono-code text-slate-200">--:--:--:--:--:--</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="text-slate-500">FW:</span>
+            <span id="gwFw" class="font-mono-code text-slate-200">-</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="text-slate-500">Peers:</span>
+            <span id="gwPeerCount" class="font-mono-code text-sky-300">0</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="text-slate-500">TX/RX:</span>
+            <span id="pktStats" class="font-mono-code text-slate-200">0 / 0</span>
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center gap-1.5 bg-slate-950/70 border border-slate-800 rounded-lg px-2 py-1">
+            <label for="channelSelect" class="text-slate-400">CH</label>
+            <select id="channelSelect" class="bg-transparent text-slate-100 font-mono-code focus:outline-none">
+              <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+              <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+              <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+              <option value="13">13</option>
+            </select>
+            <button id="btnSetChannel" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 transition">Set</button>
+          </div>
+
+          <button id="btnPair" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-medium transition">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+            <span id="btnPairText">Pair 30s</span>
+          </button>
+
+          <button id="btnRefreshPeers" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Sync</span>
+          </button>
+
+          <button id="btnRebootGw" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 transition">
+            <i data-lucide="power" class="w-3.5 h-3.5"></i>
+            <span>Reboot</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Rename Modal -->
+  <div id="renameModal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-xl bg-slate-900 border border-slate-700 p-5 shadow-2xl">
+      <h3 class="text-sm font-semibold text-slate-100 mb-1">Rename ESP32-C3 Node</h3>
+      <p id="renameSubtitle" class="text-xs text-slate-400 mb-3">Up to 15 ASCII characters (stored in gateway NVS).</p>
+      <input id="renameInput" type="text" maxlength="15" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 font-mono-code focus:outline-none focus:border-sky-500 mb-4" placeholder="e.g. bench-relay-1" />
+      <div class="flex justify-end gap-2">
+        <button id="btnRenameCancel" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Cancel</button>
+        <button id="btnRenameSave" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs text-white font-medium">Save Alias</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- WebSerial Notice (hidden if supported or demo active) -->
+    <div id="webSerialNotice" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+        <span>Web Serial requires Chrome or Edge over HTTPS (or localhost). Use <strong>Start Demo</strong> to test the full binary protocol locally.</span>
+      </div>
+    </div>
+
+    <!-- Top Grid: Node Fleet + Selected Node Control -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Left: Node Fleet -->
+      <section class="lg:col-span-5 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+            <i data-lucide="network" class="w-4 h-4 text-sky-400"></i>
+            ESP32-C3 Node Fleet
+          </h2>
+          <span id="fleetSummary" class="text-xs text-slate-400">0 online</span>
+        </div>
+
+        <div id="nodeList" class="space-y-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Right: Selected Node Control & Telemetry -->
+      <section class="lg:col-span-7 flex flex-col gap-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 id="selectedNodeTitle" class="text-sm font-semibold text-slate-100">No Node Selected</h2>
+                <span id="selectedNodeIdBadge" class="hidden px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono-code text-xs">ID #0</span>
+              </div>
+              <p id="selectedNodeMeta" class="text-xs text-slate-400 mt-0.5">Connect your ESP32-S3 gateway or start Demo Mode to control nodes.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnPingNode" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 inline-flex items-center gap-1 transition disabled:opacity-40" disabled>
+                <i data-lucide="activity" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span>Ping</span>
+              </button>
+              <button id="btnRenameNode" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 inline-flex items-center gap-1 transition disabled:opacity-40" disabled>
+                <i data-lucide="edit-3" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span>Rename</span>
+              </button>
+              <button id="btnRebootNode" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-xs text-slate-300 inline-flex items-center gap-1 transition disabled:opacity-40" disabled>
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                <span>Reboot</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Control Tabs -->
+          <div class="flex flex-wrap items-center gap-1.5 bg-slate-950/70 p-1 rounded-lg border border-slate-800 w-fit">
+            <button data-tab="role" class="ctrl-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition">Role</button>
+            <button data-tab="gpio" class="ctrl-tab px-3 py-1.5 rounded-md text-xs font-medium bg-sky-600 text-white transition">GPIO</button>
+            <button data-tab="pwm" class="ctrl-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition">PWM / Freq</button>
+            <button data-tab="raw" class="ctrl-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition">Raw CMD</button>
+          </div>
+
+          <!-- Tab: Role-Specific Control -->
+          <div id="tabRole" class="hidden space-y-3">
+            <div id="roleNone" class="text-xs text-slate-400 bg-slate-950/50 border border-slate-800 rounded-lg p-3">
+              Select a <span class="text-sky-300">LightSwitch</span>, <span class="text-sky-300">DingTrigger</span>, or <span class="text-sky-300">MotionTrigger</span> node for role controls, or use the GPIO / PWM tabs.
+            </div>
+
+            <!-- LightSwitch Panel -->
+            <div id="roleLight" class="hidden space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap gap-2">
+                  <button id="btnLightOn" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition">Light ON</button>
+                  <button id="btnLightOff" class="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-medium transition">Light OFF</button>
+                  <button id="btnLightToggle" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition">Toggle</button>
+                </div>
+                <span id="lightStatusBadge" class="text-xs font-mono-code text-sky-300">State: —</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800/70">
+                <div>
+                  <label for="lightPinInput" class="block text-xs text-slate-400 mb-1">Output GPIO Pin</label>
+                  <input id="lightPinInput" type="number" min="0" max="21" value="8" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label for="lightBootSelect" class="block text-xs text-slate-400 mb-1">Boot State</label>
+                  <select id="lightBootSelect" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500">
+                    <option value="0">OFF</option>
+                    <option value="1">ON</option>
+                    <option value="2">Restore Last</option>
+                  </select>
+                </div>
+                <div class="flex items-end pb-2">
+                  <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input id="lightInvertCheck" type="checkbox" class="rounded accent-sky-500" />
+                    <span>Reverse (Active-LOW)</span>
+                  </label>
+                </div>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button id="btnLightRefresh" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Refresh</button>
+                <button id="btnLightSaveCfg" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs text-white font-medium transition">Save Light Config</button>
+              </div>
+            </div>
+
+            <!-- DingTrigger Panel -->
+            <div id="roleDing" class="hidden space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="btnDingFire" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold transition">Ding!</button>
+                  <select id="dingUnitSelect" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-mono-code text-slate-100 focus:outline-none focus:border-sky-500">
+                    <option value="0">Degrees (0–180)</option>
+                    <option value="1">Pulse (µs)</option>
+                  </select>
+                </div>
+                <span id="dingStatusBadge" class="text-xs font-mono-code text-amber-300">State: —</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-3">
+                <input id="dingMoveSlider" type="range" min="0" max="180" value="0" class="flex-1 min-w-[140px] accent-amber-400 cursor-pointer" />
+                <input id="dingMoveInput" type="number" min="0" max="3000" value="0" class="w-24 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" />
+                <button id="btnDingMove" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">Move To</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2 border-t border-slate-800/70">
+                <div>
+                  <label for="dingPinInput" class="block text-[11px] text-slate-400 mb-1">Pin</label>
+                  <input id="dingPinInput" type="number" min="0" max="21" value="4" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="dingZeroInput" class="block text-[11px] text-slate-400 mb-1">Zero Pos</label>
+                  <input id="dingZeroInput" type="number" value="0" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="dingPosInput" class="block text-[11px] text-slate-400 mb-1">Ding Pos</label>
+                  <input id="dingPosInput" type="number" value="90" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="dingDwellInput" class="block text-[11px] text-slate-400 mb-1">Dwell ms</label>
+                  <input id="dingDwellInput" type="number" min="20" max="10000" value="250" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="dingMinUsInput" class="block text-[11px] text-slate-400 mb-1">Min µs</label>
+                  <input id="dingMinUsInput" type="number" min="400" max="2999" value="500" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="dingMaxUsInput" class="block text-[11px] text-slate-400 mb-1">Max µs</label>
+                  <input id="dingMaxUsInput" type="number" min="401" max="3000" value="2500" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button id="btnDingRefresh" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Refresh</button>
+                <button id="btnDingSaveCfg" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs text-white font-medium transition">Save Ding Config</button>
+              </div>
+            </div>
+
+            <!-- MotionTrigger Panel -->
+            <div id="roleMotion" class="hidden space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="motionStatusBadge" class="text-xs font-mono-code text-emerald-300">Pos: — · Target: —</span>
+                <span id="motionPinsBadge" class="text-[11px] font-mono-code text-slate-400">STEP/DIR: —</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="flex items-end gap-2">
+                  <div class="flex-1">
+                    <label for="motionAbsInput" class="block text-xs text-slate-400 mb-1">Target Position (abs)</label>
+                    <input id="motionAbsInput" type="number" value="400" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-mono-code text-slate-100" />
+                  </div>
+                  <button id="btnMotionMoveAbs" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs text-white font-medium transition">Move Pos</button>
+                </div>
+                <div class="flex items-end gap-2">
+                  <div class="flex-1">
+                    <label for="motionRelInput" class="block text-xs text-slate-400 mb-1">Delta Steps (rel)</label>
+                    <input id="motionRelInput" type="number" value="200" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-mono-code text-slate-100" />
+                  </div>
+                  <button id="btnMotionMoveRel" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-medium transition">Step</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btnMotionZero" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Set Home (Zero)</button>
+                <button id="btnMotionHomeSeek" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Seek Switch</button>
+                <button id="btnMotionStop" class="px-2.5 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-xs text-amber-300 transition">Decel Stop</button>
+                <button id="btnMotionEStop" class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-xs text-rose-300 transition">E-Stop</button>
+                <button id="btnMotionEnOn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 transition">Enable</button>
+                <button id="btnMotionEnOff" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-400 transition">Disable</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800/70">
+                <div>
+                  <label for="motionSpeedInput" class="block text-[11px] text-slate-400 mb-1">Speed (steps/s)</label>
+                  <input id="motionSpeedInput" type="number" min="1" max="8000" value="1200" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="motionAccelInput" class="block text-[11px] text-slate-400 mb-1">Accel (steps/s²)</label>
+                  <input id="motionAccelInput" type="number" min="1" max="100000" value="2400" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+                <div>
+                  <label for="motionMaxInput" class="block text-[11px] text-slate-400 mb-1">Max Steps (0=off)</label>
+                  <input id="motionMaxInput" type="number" min="0" value="0" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1 text-xs font-mono-code text-slate-100" />
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="motionDirInvCheck" type="checkbox" class="rounded accent-sky-500" /><span>DIR Invert</span></label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="motionEnInvCheck" type="checkbox" class="rounded accent-sky-500" /><span>EN Active-HIGH</span></label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="motionAutoDisCheck" type="checkbox" class="rounded accent-sky-500" /><span>Auto-Disable</span></label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="motionHomeLowCheck" type="checkbox" checked class="rounded accent-sky-500" /><span>Home Active-LOW</span></label>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button id="btnMotionRefresh" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">Refresh</button>
+                <button id="btnMotionSaveCfg" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs text-white font-medium transition">Save Motion Config</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: GPIO -->
+          <div id="tabGpio" class="space-y-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <div>
+                <label for="gpioPinInput" class="block text-xs text-slate-400 mb-1">ESP32-C3 GPIO Pin</label>
+                <input id="gpioPinInput" type="number" min="0" max="21" value="8" class="w-24 rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" />
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btnGpioHigh" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition disabled:opacity-40" disabled>Set HIGH</button>
+                <button id="btnGpioLow" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-medium transition disabled:opacity-40" disabled>Set LOW</button>
+                <button id="btnGpioToggle" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition disabled:opacity-40" disabled>Toggle</button>
+                <button id="btnGpioRead" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition disabled:opacity-40" disabled>Read</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <span class="text-xs text-slate-500">Quick Pins:</span>
+              <button data-quick-pin="2" class="quick-pin px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-700 text-xs font-mono-code text-slate-300">GPIO 2</button>
+              <button data-quick-pin="4" class="quick-pin px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-700 text-xs font-mono-code text-slate-300">GPIO 4</button>
+              <button data-quick-pin="5" class="quick-pin px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-700 text-xs font-mono-code text-slate-300">GPIO 5</button>
+              <button data-quick-pin="8" class="quick-pin px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-700 text-xs font-mono-code text-slate-300">GPIO 8 (LED)</button>
+              <span id="gpioReadout" class="ml-auto text-xs font-mono-code text-sky-300">Last read: —</span>
+            </div>
+          </div>
+
+          <!-- Tab: PWM -->
+          <div id="tabPwm" class="hidden space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="pwmChannel" class="block text-xs text-slate-400 mb-1">LEDC Channel (0–5)</label>
+                <select id="pwmChannel" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500">
+                  <option value="0">CH 0</option><option value="1">CH 1</option><option value="2">CH 2</option>
+                  <option value="3">CH 3</option><option value="4">CH 4</option><option value="5">CH 5</option>
+                </select>
+              </div>
+              <div>
+                <label for="pwmFreqInput" class="block text-xs text-slate-400 mb-1">Frequency (Hz)</label>
+                <input id="pwmFreqInput" type="number" min="1" max="312500" value="20000" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Max LEDC Resolution</label>
+                <div id="pwmResHint" class="rounded-lg bg-slate-950/70 border border-slate-800 px-3 py-1.5 text-xs font-mono-code text-emerald-300">11-bit (up to 39 kHz)</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="pwmDutySlider" class="text-slate-400">Duty Cycle</label>
+                <span id="pwmDutyLabel" class="font-mono-code text-sky-300">50.0% (32768 / 65535)</span>
+              </div>
+              <input id="pwmDutySlider" type="range" min="0" max="65535" value="32768" class="w-full accent-sky-500 cursor-pointer" />
+            </div>
+
+            <div class="flex items-center justify-between">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+                <input id="pwmLiveSend" type="checkbox" class="rounded bg-slate-950 border-slate-700 accent-sky-500" />
+                <span>Stream on slider drag (throttled 20 Hz)</span>
+              </label>
+              <button id="btnSendPwm" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition disabled:opacity-40" disabled>Apply PWM</button>
+            </div>
+          </div>
+
+          <!-- Tab: Raw CMD -->
+          <div id="tabRaw" class="hidden space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="rawNodeId" class="block text-xs text-slate-400 mb-1">Target Node ID (hex)</label>
+                <input id="rawNodeId" type="text" value="01" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" placeholder="01 or FF" />
+              </div>
+              <div>
+                <label for="rawCmdId" class="block text-xs text-slate-400 mb-1">CMD ID (hex)</label>
+                <input id="rawCmdId" type="text" value="21" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" placeholder="21 or F0" />
+              </div>
+              <div class="flex items-end">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
+                  <input id="rawAckReq" type="checkbox" checked class="rounded accent-sky-500" />
+                  <span>Request ACK (`ACK_REQ`)</span>
+                </label>
+              </div>
+            </div>
+            <div>
+              <label for="rawPayloadHex" class="block text-xs text-slate-400 mb-1">Payload Bytes (space-separated hex)</label>
+              <input id="rawPayloadHex" type="text" value="08 02" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-sm font-mono-code text-slate-100 focus:outline-none focus:border-sky-500" placeholder="e.g. 08 01" />
+            </div>
+            <div class="flex justify-end">
+              <button id="btnSendRaw" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition disabled:opacity-40" disabled>Send Raw Frame</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Telemetry Chart -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+              <i data-lucide="line-chart" class="w-3.5 h-3.5 text-emerald-400"></i>
+              Live RSSI &amp; Ping RTT
+            </h3>
+            <span id="chartMetrics" class="text-xs font-mono-code text-slate-400">RSSI: — dBm · RTT: — ms</span>
+          </div>
+          <div class="relative h-52">
+            <canvas id="telemetryChart"></canvas>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom: Packet Inspector -->
+    <section class="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+          <i data-lucide="terminal" class="w-3.5 h-3.5 text-sky-400"></i>
+          COBS Binary Packet Inspector
+        </h2>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <select id="logFilterDir" aria-label="Filter direction" class="bg-slate-950 border border-slate-700 text-slate-300 rounded-md px-2 py-1 focus:outline-none">
+            <option value="ALL">All TX/RX</option>
+            <option value="TX">TX only</option>
+            <option value="RX">RX only</option>
+          </select>
+          <button id="btnPauseLog" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition">Pause</button>
+          <button id="btnCopyLog" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition">Copy</button>
+          <button id="btnClearLog" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition">Clear</button>
+        </div>
+      </div>
+      <div class="max-h-60 overflow-y-auto overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs font-mono-code">
+          <thead class="sticky top-0 bg-slate-950/95 text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2 px-3 w-20">Time</th>
+              <th class="py-2 px-2 w-12">Dir</th>
+              <th class="py-2 px-2 w-14">Seq</th>
+              <th class="py-2 px-2 w-14">Node</th>
+              <th class="py-2 px-2 w-24">Type</th>
+              <th class="py-2 px-2">Decoded</th>
+              <th class="py-2 px-3">Raw Hex (Pre-COBS)</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody" class="divide-y divide-slate-800/60 text-slate-300">
+            <tr>
+              <td colspan="7" class="py-6 text-center text-slate-500 font-sans">No packets captured yet. Connect USB or start Demo Mode.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* ====================================================================== */
+    /* 1. Protocol Constants & Binary Codec (Matches lib/protocol/proto.h)    */
+    /* ====================================================================== */
+    const PROTO_VERSION = 1;
+    const PROTO_HEADER_SIZE = 7;
+    const PROTO_CRC_SIZE = 2;
+    const PROTO_MAX_PAYLOAD = 239;
+    const PROTO_MAX_FRAME_SIZE = PROTO_HEADER_SIZE + PROTO_MAX_PAYLOAD + PROTO_CRC_SIZE;
+
+    const NODE_GATEWAY = 0x00;
+    const NODE_BROADCAST = 0xFF;
+
+    const FLAG_NONE = 0x00;
+    const FLAG_ACK_REQ = 0x01;
+    const FLAG_IS_ACK = 0x02;
+    const FLAG_ENCRYPTED = 0x04;
+    const FLAG_GW_LOCAL = 0x08;
+
+    const MSG = {
+      PING: 0x01, PONG: 0x02, PAIR_REQ: 0x03, PAIR_ACK: 0x04,
+      CMD: 0x05, RESP: 0x06, TELEMETRY: 0x07, EVENT: 0x08, GW_CTRL: 0x09
+    };
+    const MSG_NAMES = Object.fromEntries(Object.entries(MSG).map(([k, v]) => [v, k]));
+
+    const STATUS = {
+      0x00: 'OK', 0x01: 'ERR_CRC', 0x02: 'ERR_VERSION', 0x03: 'ERR_LEN',
+      0x04: 'ERR_UNKNOWN_CMD', 0x05: 'ERR_INVALID_ARG', 0x06: 'ERR_PEER_NOT_FOUND',
+      0x07: 'ERR_TIMEOUT', 0x08: 'ERR_BUSY', 0x09: 'ERR_QUEUE_FULL',
+      0x0A: 'ERR_PAIR_CLOSED', 0x0B: 'ERR_COBS'
+    };
+
+    const DEV_TYPES = {
+      0x00: 'Unknown', 0x01: 'Gateway', 0x02: 'Relay', 0x03: 'Sensor',
+      0x04: 'PWM LED', 0x05: 'Motor',
+      0x06: 'DingTrigger', 0x07: 'MotionTrigger', 0x08: 'LightSwitch',
+      0xFF: 'Custom'
+    };
+
+    const CMD = {
+      GW_GET_INFO: 0x01, GW_SET_CHANNEL: 0x02, GW_PAIR_START: 0x03, GW_PAIR_STOP: 0x04,
+      GW_LIST_PEERS: 0x05, GW_REMOVE_PEER: 0x06, GW_RENAME_PEER: 0x07, GW_REBOOT: 0x08,
+      NODE_GET_INFO: 0x20, NODE_SET_GPIO: 0x21, NODE_GET_GPIO: 0x22, NODE_SET_PWM: 0x23,
+      NODE_GET_TEL: 0x24, NODE_SET_CONFIG: 0x25, NODE_REBOOT: 0x26, NODE_UNPAIR: 0x27,
+      LIGHT_SET: 0x30, LIGHT_GET_STATE: 0x31, LIGHT_SET_CFG: 0x32, LIGHT_GET_CFG: 0x33,
+      DING_FIRE: 0x40, DING_MOVE_TO: 0x41, DING_SET_CFG: 0x42, DING_GET_CFG: 0x43,
+      MOTION_MOVE_ABS: 0x50, MOTION_MOVE_REL: 0x51, MOTION_SET_HOME: 0x52, MOTION_STOP: 0x53,
+      MOTION_SET_CFG: 0x54, MOTION_GET_STATE: 0x55, MOTION_SET_ENABLE: 0x56,
+      TEL_HEARTBEAT: 0x80, TEL_SENSOR_ENV: 0x81,
+      EVT_BUTTON: 0x90, EVT_FAULT: 0x91, EVT_PEER_STATE: 0x92,
+      EVT_LIGHT_STATE: 0x93, EVT_DING_DONE: 0x94, EVT_MOTION_DONE: 0x95
+    };
+    const CMD_NAMES = Object.fromEntries(Object.entries(CMD).map(([k, v]) => [v, k]));
+
+    function crc16Ccitt(bytes, len = bytes.length) {
+      let crc = 0xFFFF;
+      for (let i = 0; i < len; i++) {
+        crc ^= (bytes[i] << 8);
+        for (let b = 0; b < 8; b++) {
+          crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+        }
+      }
+      return crc;
+    }
+
+    function cobsEncode(src) {
+      const out = [];
+      let codeIdx = 0;
+      out.push(0);
+      let code = 1;
+      for (let i = 0; i < src.length; i++) {
+        if (src[i] === 0x00) {
+          out[codeIdx] = code;
+          code = 1;
+          codeIdx = out.length;
+          out.push(0);
+        } else {
+          out.push(src[i]);
+          code++;
+          if (code === 0xFF) {
+            out[codeIdx] = code;
+            code = 1;
+            codeIdx = out.length;
+            out.push(0);
+          }
+        }
+      }
+      out[codeIdx] = code;
+      out.push(0x00); // trailing delimiter
+      return new Uint8Array(out);
+    }
+
+    function cobsDecode(src) {
+      let end = src.length;
+      if (end > 0 && src[end - 1] === 0x00) end--;
+      if (end === 0) return null;
+      const out = [];
+      let i = 0;
+      while (i < end) {
+        const code = src[i++];
+        if (code === 0) return null;
+        const copyLen = code - 1;
+        if (i + copyLen > end) return null;
+        for (let j = 0; j < copyLen; j++) {
+          const b = src[i++];
+          if (b === 0) return null;
+          out.push(b);
+        }
+        if (code < 0xFF && i < end) out.push(0x00);
+      }
+      return new Uint8Array(out);
+    }
+
+    function packFrame({ flags = FLAG_NONE, msgType, seq, nodeId, cmdId = 0, payload = new Uint8Array(0) }) {
+      const len = payload.length;
+      if (len > PROTO_MAX_PAYLOAD) throw new Error('Payload exceeds 239 bytes');
+      const raw = new Uint8Array(PROTO_HEADER_SIZE + len + PROTO_CRC_SIZE);
+      const dv = new DataView(raw.buffer);
+      raw[0] = ((PROTO_VERSION & 0x0F) << 4) | (flags & 0x0F);
+      raw[1] = msgType & 0xFF;
+      dv.setUint16(2, seq & 0xFFFF, true);
+      raw[4] = nodeId & 0xFF;
+      raw[5] = cmdId & 0xFF;
+      raw[6] = len & 0xFF;
+      if (len > 0) raw.set(payload, PROTO_HEADER_SIZE);
+      const crc = crc16Ccitt(raw, PROTO_HEADER_SIZE + len);
+      dv.setUint16(PROTO_HEADER_SIZE + len, crc, true);
+      return raw;
+    }
+
+    function unpackFrame(raw) {
+      if (!raw || raw.length < PROTO_HEADER_SIZE + PROTO_CRC_SIZE) return null;
+      const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      const ver = (raw[0] >> 4) & 0x0F;
+      const flags = raw[0] & 0x0F;
+      const msgType = raw[1];
+      const seq = dv.getUint16(2, true);
+      const nodeId = raw[4];
+      const cmdId = raw[5];
+      const len = raw[6];
+      if (ver !== PROTO_VERSION || raw.length !== PROTO_HEADER_SIZE + len + PROTO_CRC_SIZE) return null;
+      const rxCrc = dv.getUint16(PROTO_HEADER_SIZE + len, true);
+      if (rxCrc !== crc16Ccitt(raw, PROTO_HEADER_SIZE + len)) return null;
+      const payload = raw.slice(PROTO_HEADER_SIZE, PROTO_HEADER_SIZE + len);
+      return { ver, flags, msgType, seq, nodeId, cmdId, len, payload, raw };
+    }
+
+    class CobsStreamDecoder {
+      constructor(onFrame, onError = null) {
+        this.buf = [];
+        this.overflow = false;
+        this.onFrame = onFrame;
+        this.onError = onError;
+      }
+      feed(chunk) {
+        for (let i = 0; i < chunk.length; i++) {
+          const b = chunk[i];
+          if (b === 0x00) {
+            const hadOverflow = this.overflow;
+            const frameLen = this.buf.length;
+            const frame = frameLen > 0 ? new Uint8Array(this.buf) : null;
+            this.buf = [];
+            this.overflow = false;
+            if (hadOverflow) {
+              if (this.onError) this.onError('overflow');
+              continue;
+            }
+            if (frame) {
+              const decoded = cobsDecode(frame);
+              if (decoded) this.onFrame(decoded);
+              else if (this.onError) this.onError('malformed');
+            }
+          } else if (this.buf.length < PROTO_MAX_FRAME_SIZE + 2) {
+            this.buf.push(b);
+          } else {
+            this.overflow = true;
+          }
+        }
+      }
+    }
+
+    function toHex(bytes) {
+      return Array.from(bytes).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+    }
+
+    function formatMac(bytes) {
+      return Array.from(bytes).map(b => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
+    }
+
+    function decodeAscii(bytes) {
+      let s = '';
+      for (let i = 0; i < bytes.length && bytes[i] !== 0; i++) s += String.fromCharCode(bytes[i]);
+      return s;
+    }
+
+    /* ====================================================================== */
+    /* 2. Application State                                                   */
+    /* ====================================================================== */
+    const state = {
+      mode: 'disconnected', // 'disconnected' | 'usb' | 'demo'
+      port: null,
+      reader: null,
+      writer: null,
+      seq: 1,
+      txCount: 0,
+      rxCount: 0,
+      gwInfo: { fw: '-', channel: 1, mac: '--:--:--:--:--:--', pairing: false },
+      peers: new Map(), // nodeId -> { nodeId, deviceType, online, rssi, mac, lastSeen, alias, gpioState, pwmFreq, pwmDuty, rttMs }
+      peerPageBuf: null,
+      pendingChannel: null,
+      selectedNodeId: null,
+      activeTab: 'gpio',
+      logs: [],
+      logPaused: false,
+      logFilter: 'ALL',
+      pendingPings: new Map(), // seq -> perf.now()
+      pairTimer: null,
+      pairRemaining: 0,
+      demoTimers: [],
+      demoPairExpireTimer: null,
+      renameTargetId: null,
+      lastPwmSendMs: 0,
+      chartPoints: { labels: [], rssi: [], rtt: [] }
+    };
+
+    /* ====================================================================== */
+    /* 3. Virtual Gateway Simulator (Runs Real proto.h Binary Packets)        */
+    /* ====================================================================== */
+    const demoSim = {
+      gwMac: new Uint8Array([0x24, 0xEC, 0x4A, 0x10, 0x88, 0x01]),
+      channel: 1,
+      pairing: false,
+      nextNodeId: 4,
+      nodes: [
+        {
+          nodeId: 1, deviceType: 0x08, online: 1, rssi: -46,
+          mac: new Uint8Array([0x7C, 0xDF, 0xA1, 0x30, 0x11, 0x01]), alias: 'light-bench',
+          gpio: { 8: 0 }, pwmFreq: 20000, pwmDuty: 0,
+          light: { pin: 8, inverted: 0, bootState: 0, on: 0 }
+        },
+        {
+          nodeId: 2, deviceType: 0x06, online: 1, rssi: -54,
+          mac: new Uint8Array([0x7C, 0xDF, 0xA1, 0x30, 0x11, 0x02]), alias: 'bell-ding',
+          gpio: { 4: 0 }, pwmFreq: 50, pwmDuty: 0,
+          ding: { pin: 4, unitMode: 0, minUs: 500, maxUs: 2500, zeroUs: 500, dingUs: 1500, dwellMs: 250, state: 0, currentUs: 500 }
+        },
+        {
+          nodeId: 3, deviceType: 0x07, online: 1, rssi: -63,
+          mac: new Uint8Array([0x7C, 0xDF, 0xA1, 0x30, 0x11, 0x03]), alias: 'stage-x',
+          gpio: { 4: 0 }, pwmFreq: 1000, pwmDuty: 0,
+          motion: { curPos: 0, targetPos: 0, speedSps: 1200, accelSps2: 2400, moving: 0, homed: 0, dirInvert: 0, enInvert: 0, autoDisable: 0, homeActiveLow: 1, stepPin: 4, dirPin: 5, enPin: 6, homePin: -1, maxSteps: 0 }
+        }
+      ],
+      decoder: null,
+      init() {
+        this.decoder = new CobsStreamDecoder((raw) => this.handleHostRaw(raw));
+      },
+      receiveFromHost(cobsBytes) {
+        this.decoder.feed(cobsBytes);
+      },
+      sendToHost(frameOpts) {
+        const raw = packFrame(frameOpts);
+        const cobs = cobsEncode(raw);
+        setTimeout(() => {
+          if (state.mode === 'demo') hostDecoder.feed(cobs);
+        }, 6 + Math.floor(Math.random() * 14));
+      },
+      sendStatus(seq, nodeId, cmdId, status, detail = new Uint8Array(0)) {
+        const payload = new Uint8Array(2 + detail.length);
+        payload[0] = status;
+        payload[1] = detail.length;
+        if (detail.length) payload.set(detail, 2);
+        this.sendToHost({ flags: FLAG_IS_ACK, msgType: MSG.RESP, seq, nodeId, cmdId, payload });
+      },
+      handleHostRaw(raw) {
+        const pkt = unpackFrame(raw);
+        if (!pkt) return;
+        const isGw = pkt.nodeId === NODE_GATEWAY || pkt.msgType === MSG.GW_CTRL || (pkt.flags & FLAG_GW_LOCAL);
+        if (isGw) {
+          this.handleGwCmd(pkt);
+          return;
+        }
+        const node = this.nodes.find(n => n.nodeId === pkt.nodeId);
+        if (!node && pkt.nodeId !== NODE_BROADCAST) {
+          this.sendStatus(pkt.seq, pkt.nodeId, pkt.cmdId, 0x06);
+          return;
+        }
+        if (pkt.msgType === MSG.PING && node) {
+          const dvIn = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+          const ts = pkt.payload.length >= 4 ? dvIn.getUint32(0, true) : 0;
+          const out = new Uint8Array(5);
+          const dvOut = new DataView(out.buffer);
+          dvOut.setUint32(0, ts, true);
+          dvOut.setInt8(4, node.rssi);
+          this.sendToHost({ flags: FLAG_IS_ACK, msgType: MSG.PONG, seq: pkt.seq, nodeId: node.nodeId, cmdId: 0, payload: out });
+          return;
+        }
+        if (pkt.msgType === MSG.CMD && node) {
+          if (pkt.cmdId === CMD.NODE_SET_GPIO && pkt.payload.length >= 2) {
+            const pin = pkt.payload[0];
+            const val = pkt.payload[1];
+            if (pin > 21 || (pin >= 11 && pin <= 19) || val > 2) {
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05);
+            } else {
+              node.gpio[pin] = (val === 2) ? (node.gpio[pin] ? 0 : 1) : (val ? 1 : 0);
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00);
+            }
+          } else if (pkt.cmdId === CMD.NODE_GET_GPIO && pkt.payload.length >= 1) {
+            const pin = pkt.payload[0];
+            if (pin > 21 || (pin >= 11 && pin <= 19)) {
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05);
+            } else {
+              const val = node.gpio[pin] ? 1 : 0;
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, new Uint8Array([pin, val]));
+            }
+          } else if (pkt.cmdId === CMD.NODE_SET_PWM && pkt.payload.length >= 7) {
+            const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+            const ch = pkt.payload[0];
+            const freq = dv.getUint32(3, true);
+            if (ch > 5 || freq > 312500) {
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05);
+            } else {
+              node.pwmDuty = dv.getUint16(1, true);
+              if (freq > 0) node.pwmFreq = freq;
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00);
+            }
+          } else if (pkt.cmdId === CMD.NODE_GET_INFO) {
+            const info = new Uint8Array(14);
+            const dv = new DataView(info.buffer);
+            info[0] = node.deviceType; info[1] = 1; info[2] = 0; info[3] = 0;
+            info[4] = node.nodeId; info[5] = this.channel;
+            dv.setUint32(6, Math.floor(performance.now()), true);
+            dv.setUint16(10, 2500, true);
+            dv.setUint16(12, 0x0003, true);
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, info);
+          } else if (pkt.cmdId === CMD.NODE_GET_TEL) {
+            const hb = new Uint8Array(8);
+            const dv = new DataView(hb.buffer);
+            dv.setUint32(0, Math.floor(performance.now()), true);
+            dv.setUint16(4, 3850, true);
+            dv.setInt8(6, node.rssi);
+            hb[7] = 0;
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, hb);
+          } else if (pkt.cmdId === CMD.NODE_SET_CONFIG && pkt.payload.length >= 3) {
+            const ch = pkt.payload[0];
+            const hbMs = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getUint16(1, true);
+            if ((ch !== 0 && (ch < 1 || ch > 11)) || (hbMs !== 0 && hbMs < 500)) {
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05);
+            } else {
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00);
+            }
+          } else if (pkt.cmdId === CMD.NODE_UNPAIR) {
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00);
+            const idx = this.nodes.findIndex(n => n.nodeId === node.nodeId);
+            if (idx >= 0) {
+              this.nodes.splice(idx, 1);
+              const evt = new Uint8Array(3);
+              evt[0] = node.nodeId; evt[1] = 0; new DataView(evt.buffer).setInt8(2, node.rssi);
+              this.sendToHost({ flags: FLAG_GW_LOCAL, msgType: MSG.EVENT, seq: 0, nodeId: node.nodeId, cmdId: CMD.EVT_PEER_STATE, payload: evt });
+            }
+          } else if (pkt.cmdId === CMD.NODE_REBOOT) {
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00);
+          } else if (node.light && (pkt.cmdId === CMD.LIGHT_SET || pkt.cmdId === CMD.LIGHT_GET_STATE || pkt.cmdId === CMD.LIGHT_GET_CFG || pkt.cmdId === CMD.LIGHT_SET_CFG)) {
+            const L = node.light;
+            if (pkt.cmdId === CMD.LIGHT_SET && pkt.payload.length >= 1) {
+              const v = pkt.payload[0];
+              if (v > 2) { this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return; }
+              const next = (v === 2) ? (L.on ? 0 : 1) : (v ? 1 : 0);
+              const changed = next !== L.on;
+              L.on = next;
+              if (changed) {
+                const evt = new Uint8Array([L.on, L.inverted ? (L.on ^ 1) : L.on]);
+                this.sendToHost({ flags: FLAG_NONE, msgType: MSG.EVENT, seq: 0, nodeId: node.nodeId, cmdId: CMD.EVT_LIGHT_STATE, payload: evt });
+              }
+            } else if (pkt.cmdId === CMD.LIGHT_SET_CFG && pkt.payload.length >= 3) {
+              const [pin, inv, boot] = pkt.payload;
+              if (pin > 21 || (pin >= 11 && pin <= 19) || inv > 1 || boot > 2) {
+                this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return;
+              }
+              L.pin = pin; L.inverted = inv; L.bootState = boot;
+            }
+            const phys = L.inverted ? (L.on ^ 1) : L.on;
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, new Uint8Array([L.on, phys, L.pin, L.inverted, L.bootState]));
+          } else if (node.ding && (pkt.cmdId === CMD.DING_FIRE || pkt.cmdId === CMD.DING_MOVE_TO || pkt.cmdId === CMD.DING_SET_CFG || pkt.cmdId === CMD.DING_GET_CFG)) {
+            const D = node.ding;
+            const packDing = () => {
+              const out = new Uint8Array(15);
+              const dv = new DataView(out.buffer);
+              out[0] = D.pin; out[1] = D.unitMode;
+              dv.setUint16(2, D.zeroUs, true); dv.setUint16(4, D.dingUs, true);
+              dv.setUint16(6, D.dwellMs, true); dv.setUint16(8, D.minUs, true);
+              dv.setUint16(10, D.maxUs, true); out[12] = D.state;
+              dv.setUint16(13, D.currentUs, true);
+              return out;
+            };
+            const toUs = (unit, val) => {
+              if (unit === 0) {
+                if (val > 180) return null;
+                return Math.round(D.minUs + ((D.maxUs - D.minUs) * val) / 180);
+              }
+              if (unit === 1 && val >= D.minUs && val <= D.maxUs) return val;
+              return null;
+            };
+            if (pkt.cmdId === CMD.DING_FIRE) {
+              const dw = pkt.payload.length >= 2 ? new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getUint16(0, true) : 0;
+              const useDw = dw === 0 ? D.dwellMs : dw;
+              if (useDw < 20 || useDw > 10000) { this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return; }
+              D.state = 1; D.currentUs = D.dingUs;
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, packDing());
+              const dt = setTimeout(() => {
+                if (state.mode !== 'demo') return;
+                D.state = 0; D.currentUs = D.zeroUs;
+                const evt = new Uint8Array(2); new DataView(evt.buffer).setUint16(0, D.zeroUs, true);
+                this.sendToHost({ flags: FLAG_NONE, msgType: MSG.EVENT, seq: 0, nodeId: node.nodeId, cmdId: CMD.EVT_DING_DONE, payload: evt });
+              }, useDw);
+              state.demoTimers.push(dt);
+              return;
+            } else if (pkt.cmdId === CMD.DING_MOVE_TO && pkt.payload.length >= 3) {
+              const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+              const us = toUs(pkt.payload[0], dv.getUint16(1, true));
+              if (us === null) { this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return; }
+              D.state = 0; D.currentUs = us;
+            } else if (pkt.cmdId === CMD.DING_SET_CFG && pkt.payload.length >= 12) {
+              const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+              const pin = pkt.payload[0], unitMode = pkt.payload[1];
+              const zeroVal = dv.getUint16(2, true), dingVal = dv.getUint16(4, true);
+              const dwellMs = dv.getUint16(6, true), minUs = dv.getUint16(8, true), maxUs = dv.getUint16(10, true);
+              if (pin > 21 || (pin >= 11 && pin <= 19) || unitMode > 1 || minUs < 400 || maxUs > 3000 || minUs >= maxUs || dwellMs < 20 || dwellMs > 10000) {
+                this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return;
+              }
+              const oldMin = D.minUs, oldMax = D.maxUs;
+              D.minUs = minUs; D.maxUs = maxUs;
+              const zUs = toUs(unitMode, zeroVal), dUs = toUs(unitMode, dingVal);
+              if (zUs === null || dUs === null) {
+                D.minUs = oldMin; D.maxUs = oldMax;
+                this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return;
+              }
+              D.pin = pin; D.unitMode = unitMode; D.zeroUs = zUs; D.dingUs = dUs; D.dwellMs = dwellMs;
+              if (D.state === 0) D.currentUs = zUs;
+            }
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, packDing());
+          } else if (node.motion && pkt.cmdId >= 0x50 && pkt.cmdId <= 0x56) {
+            const M = node.motion;
+            const packMotion = () => {
+              const out = new Uint8Array(30);
+              const dv = new DataView(out.buffer);
+              dv.setInt32(0, M.curPos, true); dv.setInt32(4, M.targetPos, true);
+              dv.setUint32(8, M.speedSps, true); dv.setUint32(12, M.accelSps2, true);
+              out[16] = M.moving; out[17] = M.homed;
+              out[18] = M.dirInvert; out[19] = M.enInvert; out[20] = M.autoDisable; out[21] = M.homeActiveLow;
+              dv.setInt8(22, M.stepPin); dv.setInt8(23, M.dirPin); dv.setInt8(24, M.enPin); dv.setInt8(25, M.homePin);
+              dv.setInt32(26, M.maxSteps, true);
+              return out;
+            };
+            const finishMove = (pos, reason) => {
+              const mt = setTimeout(() => {
+                if (state.mode !== 'demo') return;
+                M.curPos = pos; M.targetPos = pos; M.moving = 0;
+                if (reason === 2) M.homed = 1;
+                const evt = new Uint8Array(5); const dv = new DataView(evt.buffer);
+                dv.setInt32(0, pos, true); evt[4] = reason;
+                this.sendToHost({ flags: FLAG_NONE, msgType: MSG.EVENT, seq: 0, nodeId: node.nodeId, cmdId: CMD.EVT_MOTION_DONE, payload: evt });
+              }, 350);
+              state.demoTimers.push(mt);
+            };
+            if (pkt.cmdId === CMD.MOTION_MOVE_ABS && pkt.payload.length >= 4) {
+              const tgt = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getInt32(0, true);
+              if (M.maxSteps > 0 && (tgt < 0 || tgt > M.maxSteps)) { this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return; }
+              M.targetPos = tgt; M.moving = tgt !== M.curPos ? 1 : 0;
+              if (M.moving) finishMove(tgt, 0);
+            } else if (pkt.cmdId === CMD.MOTION_MOVE_REL && pkt.payload.length >= 4) {
+              const delta = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getInt32(0, true);
+              const tgt = M.targetPos + delta;
+              if (M.maxSteps > 0 && (tgt < 0 || tgt > M.maxSteps)) { this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return; }
+              M.targetPos = tgt; M.moving = tgt !== M.curPos ? 1 : 0;
+              if (M.moving) finishMove(tgt, 0);
+            } else if (pkt.cmdId === CMD.MOTION_SET_HOME) {
+              M.curPos = 0; M.targetPos = 0; M.moving = 0; M.homed = 1;
+              const evt = new Uint8Array(5); evt[4] = 2;
+              this.sendToHost({ flags: FLAG_NONE, msgType: MSG.EVENT, seq: 0, nodeId: node.nodeId, cmdId: CMD.EVT_MOTION_DONE, payload: evt });
+            } else if (pkt.cmdId === CMD.MOTION_STOP) {
+              M.targetPos = M.curPos; M.moving = 0;
+              const evt = new Uint8Array(5); new DataView(evt.buffer).setInt32(0, M.curPos, true); evt[4] = 1;
+              this.sendToHost({ flags: FLAG_NONE, msgType: MSG.EVENT, seq: 0, nodeId: node.nodeId, cmdId: CMD.EVT_MOTION_DONE, payload: evt });
+            } else if (pkt.cmdId === CMD.MOTION_SET_CFG && pkt.payload.length >= 16) {
+              const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+              const spd = dv.getUint32(0, true), acc = dv.getUint32(4, true), maxS = dv.getInt32(12, true);
+              if (spd < 1 || spd > 8000 || acc < 1 || acc > 100000 || maxS < 0) {
+                this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x05); return;
+              }
+              M.speedSps = spd; M.accelSps2 = acc;
+              M.dirInvert = pkt.payload[8]; M.enInvert = pkt.payload[9];
+              M.autoDisable = pkt.payload[10]; M.homeActiveLow = pkt.payload[11];
+              M.maxSteps = maxS;
+            } else if (pkt.cmdId === CMD.MOTION_SET_ENABLE) {
+              this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00); return;
+            }
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x00, packMotion());
+          } else {
+            this.sendStatus(pkt.seq, node.nodeId, pkt.cmdId, 0x04);
+          }
+        }
+      },
+      handleGwCmd(pkt) {
+        switch (pkt.cmdId) {
+          case CMD.GW_GET_INFO: {
+            const out = new Uint8Array(16);
+            const dv = new DataView(out.buffer);
+            out[0] = 1; out[1] = 0; out[2] = 0;
+            out[3] = this.channel;
+            out[4] = this.nodes.length;
+            out[5] = this.pairing ? 1 : 0;
+            dv.setUint32(6, Math.floor(performance.now()), true);
+            out.set(this.gwMac, 10);
+            this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x00, out);
+            break;
+          }
+          case CMD.GW_LIST_PEERS: {
+            const total = this.nodes.length;
+            const startIdx = pkt.payload.length >= 1 ? pkt.payload[0] : 0;
+            const maxItems = Math.floor((PROTO_MAX_PAYLOAD - 2 - 3) / 30); // 7 per frame
+            const remaining = startIdx < total ? total - startIdx : 0;
+            const count = Math.min(remaining, maxItems);
+            const out = new Uint8Array(3 + count * 30);
+            out[0] = total; out[1] = startIdx; out[2] = count;
+            const dv = new DataView(out.buffer);
+            for (let idx = 0; idx < count; idx++) {
+              const n = this.nodes[startIdx + idx];
+              const off = 3 + idx * 30;
+              out[off] = n.nodeId;
+              out[off + 1] = n.deviceType;
+              out[off + 2] = n.online;
+              dv.setInt8(off + 3, n.rssi);
+              out.set(n.mac, off + 4);
+              dv.setUint32(off + 10, Math.floor(performance.now()), true);
+              for (let c = 0; c < Math.min(n.alias.length, 15); c++) {
+                out[off + 14 + c] = n.alias.charCodeAt(c);
+              }
+            }
+            this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x00, out);
+            break;
+          }
+          case CMD.GW_SET_CHANNEL: {
+            if (pkt.payload.length >= 1 && pkt.payload[0] >= 1 && pkt.payload[0] <= 11) {
+              this.channel = pkt.payload[0];
+              this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x00, new Uint8Array([this.channel]));
+            } else {
+              this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x05);
+            }
+            break;
+          }
+          case CMD.GW_PAIR_START: {
+            const timeoutSec = pkt.payload.length >= 2
+              ? new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getUint16(0, true)
+              : 30;
+            this.pairing = true;
+            if (state.demoPairExpireTimer) {
+              clearTimeout(state.demoPairExpireTimer);
+              state.demoPairExpireTimer = null;
+            }
+            if (timeoutSec > 0) {
+              state.demoPairExpireTimer = setTimeout(() => {
+                this.pairing = false;
+                state.demoPairExpireTimer = null;
+              }, timeoutSec * 1000);
+            }
+            this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x00);
+            // Simulate a new ESP32-C3 joining after 1.4s (up to ESP-NOW 19 unicast limit)
+            const t = setTimeout(() => {
+              if (state.mode !== 'demo' || !this.pairing || this.nodes.length >= 19) return;
+              const id = this.nextNodeId++;
+              const types = [0x02, 0x03, 0x04, 0x05];
+              const newNode = {
+                nodeId: id,
+                deviceType: types[id % types.length],
+                online: 1,
+                rssi: -45 - Math.floor(Math.random() * 25),
+                mac: new Uint8Array([0x7C, 0xDF, 0xA1, 0x30, 0x22, id & 0xFF]),
+                alias: `c3-node-${id}`,
+                gpio: { 8: 0 },
+                pwmFreq: 20000,
+                pwmDuty: 16384
+              };
+              this.nodes.push(newNode);
+              const evt = new Uint8Array(3);
+              evt[0] = id; evt[1] = 1; new DataView(evt.buffer).setInt8(2, newNode.rssi);
+              this.sendToHost({ flags: FLAG_GW_LOCAL, msgType: MSG.EVENT, seq: 0, nodeId: id, cmdId: CMD.EVT_PEER_STATE, payload: evt });
+            }, 1400);
+            state.demoTimers.push(t);
+            break;
+          }
+          case CMD.GW_PAIR_STOP:
+            this.pairing = false;
+            if (state.demoPairExpireTimer) {
+              clearTimeout(state.demoPairExpireTimer);
+              state.demoPairExpireTimer = null;
+            }
+            this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x00);
+            break;
+          case CMD.GW_REMOVE_PEER: {
+            const idx = this.nodes.findIndex(n => n.nodeId === pkt.nodeId);
+            if (idx >= 0) {
+              const removed = this.nodes[idx];
+              this.nodes.splice(idx, 1);
+              this.sendStatus(pkt.seq, pkt.nodeId, pkt.cmdId, 0x00);
+              const evt = new Uint8Array(3);
+              evt[0] = removed.nodeId; evt[1] = 0; new DataView(evt.buffer).setInt8(2, removed.rssi);
+              this.sendToHost({ flags: FLAG_GW_LOCAL, msgType: MSG.EVENT, seq: 0, nodeId: removed.nodeId, cmdId: CMD.EVT_PEER_STATE, payload: evt });
+            } else {
+              this.sendStatus(pkt.seq, pkt.nodeId, pkt.cmdId, 0x06);
+            }
+            break;
+          }
+          case CMD.GW_RENAME_PEER: {
+            if (pkt.payload.length >= 17) {
+              const id = pkt.payload[0];
+              const alias = decodeAscii(pkt.payload.slice(1, 17));
+              const node = this.nodes.find(n => n.nodeId === id);
+              if (!alias) {
+                this.sendStatus(pkt.seq, id, pkt.cmdId, 0x05);
+                break;
+              }
+              if (node) {
+                node.alias = alias;
+                this.sendStatus(pkt.seq, id, pkt.cmdId, 0x00);
+                break;
+              }
+            }
+            this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x06);
+            break;
+          }
+          case CMD.GW_REBOOT:
+            this.pairing = false;
+            if (state.demoPairExpireTimer) {
+              clearTimeout(state.demoPairExpireTimer);
+              state.demoPairExpireTimer = null;
+            }
+            this.sendStatus(pkt.seq, NODE_GATEWAY, pkt.cmdId, 0x00);
+            const rt = setTimeout(() => {
+              if (state.mode !== 'demo') return;
+              state.pendingPings.clear();
+              state.pairRemaining = 0;
+              if (state.pairTimer) { clearInterval(state.pairTimer); state.pairTimer = null; }
+              showToast('Demo gateway rebooted', 'info');
+              requestGwInfo();
+              requestPeerList();
+            }, 350);
+            state.demoTimers.push(rt);
+            break;
+        }
+      }
+    };
+    demoSim.init();
+
+    /* ====================================================================== */
+    /* 4. Host Transport (WebSerial + Demo Routing)                           */
+    /* ====================================================================== */
+    const hostDecoder = new CobsStreamDecoder(
+      (raw) => handleIncomingRaw(raw),
+      (reason) => showToast(`RX COBS framing error (${reason})`, 'warn')
+    );
+
+    async function sendPacket(opts) {
+      if (state.mode === 'disconnected') {
+        showToast('Connect USB or start Demo Mode first.', 'warn');
+        return null;
+      }
+      const seq = (state.seq++) & 0xFFFF;
+      const raw = packFrame({ ...opts, seq });
+      const cobs = cobsEncode(raw);
+      state.txCount++;
+      addLog('TX', { ...opts, seq, raw });
+      updateStatsUi();
+
+      if (state.mode === 'demo') {
+        demoSim.receiveFromHost(cobs);
+      } else if (state.mode === 'usb' && state.writer) {
+        try {
+          await state.writer.write(cobs);
+        } catch (err) {
+          showToast(`Serial write error: ${err.message}`, 'error');
+          await disconnectAll();
+        }
+      }
+      return seq;
+    }
+
+    function handleIncomingRaw(raw) {
+      const pkt = unpackFrame(raw);
+      if (!pkt) return;
+      state.rxCount++;
+      addLog('RX', pkt);
+      updateStatsUi();
+
+      if (pkt.msgType === MSG.RESP && pkt.payload.length >= 2) {
+        const status = pkt.payload[0];
+        const detailLen = pkt.payload[1];
+        const detail = pkt.payload.slice(2, 2 + detailLen);
+
+        if (status !== 0x00) {
+          showToast(`Node #${pkt.nodeId} returned ${STATUS[status] || 'ERR'}`, 'error');
+        }
+
+        if (pkt.cmdId === CMD.GW_GET_INFO && detail.length >= 16) {
+          state.gwInfo.fw = `v${detail[0]}.${detail[1]}.${detail[2]}`;
+          state.gwInfo.channel = detail[3];
+          state.gwInfo.pairing = detail[5] === 1;
+          state.gwInfo.mac = formatMac(detail.slice(10, 16));
+          if (!state.pairTimer) {
+            document.getElementById('btnPairText').textContent = state.gwInfo.pairing ? 'Stop Pairing' : 'Pair 30s';
+          }
+          renderGatewayBar();
+        } else if (pkt.cmdId === CMD.GW_LIST_PEERS && detail.length >= 3) {
+          const total = detail[0];
+          const startIdx = detail[1];
+          const count = detail[2];
+          const dv = new DataView(detail.buffer, detail.byteOffset, detail.byteLength);
+          if (startIdx === 0 || !state.peerPageBuf) {
+            state.peerPageBuf = new Map();
+          }
+          for (let i = 0; i < count; i++) {
+            const off = 3 + i * 30;
+            if (off + 30 > detail.length) break;
+            const nodeId = detail[off];
+            const prev = state.peers.get(nodeId);
+            state.peerPageBuf.set(nodeId, {
+              nodeId,
+              deviceType: detail[off + 1],
+              online: detail[off + 2] === 1,
+              rssi: dv.getInt8(off + 3),
+              mac: formatMac(detail.slice(off + 4, off + 10)),
+              lastSeen: Date.now(),
+              alias: decodeAscii(detail.slice(off + 14, off + 30)) || `node-${nodeId}`,
+              rttMs: prev ? prev.rttMs : null
+            });
+          }
+          const nextIdx = startIdx + count;
+          if (count > 0 && nextIdx < total) {
+            requestPeerList(nextIdx);
+          } else {
+            state.peers = state.peerPageBuf;
+            state.peerPageBuf = null;
+            if (state.selectedNodeId === null || !state.peers.has(state.selectedNodeId)) {
+              const first = state.peers.keys().next();
+              state.selectedNodeId = first.done ? null : first.value;
+            }
+            renderFleet();
+            renderSelectedNode();
+          }
+        } else if (pkt.cmdId === CMD.NODE_GET_GPIO && status === 0 && detail.length >= 2) {
+          const pin = detail[0];
+          const val = detail[1];
+          document.getElementById('gpioReadout').textContent = `Last read: GPIO ${pin} = ${val ? 'HIGH (1)' : 'LOW (0)'}`;
+          showToast(`Node #${pkt.nodeId} GPIO ${pin} is ${val ? 'HIGH' : 'LOW'}`, 'info');
+        } else if (pkt.cmdId === CMD.GW_REMOVE_PEER || pkt.cmdId === CMD.GW_RENAME_PEER) {
+          if (status === 0 || status === 0x06) {
+            requestPeerList(0);
+          }
+        } else if (pkt.cmdId === CMD.GW_SET_CHANNEL) {
+          if (status === 0) {
+            const activeCh = detail.length >= 1 ? detail[0] : (state.pendingChannel || state.gwInfo.channel);
+            state.gwInfo.channel = activeCh;
+            showToast(`Wi-Fi channel updated to CH ${activeCh}`, 'success');
+          }
+          state.pendingChannel = null;
+          renderGatewayBar();
+        } else if (status === 0 && pkt.nodeId === state.selectedNodeId) {
+          if ((pkt.cmdId === CMD.LIGHT_SET || pkt.cmdId === CMD.LIGHT_GET_STATE || pkt.cmdId === CMD.LIGHT_GET_CFG || pkt.cmdId === CMD.LIGHT_SET_CFG) && detail.length >= 5) {
+            applyLightStateToUi(detail);
+          } else if ((pkt.cmdId === CMD.DING_FIRE || pkt.cmdId === CMD.DING_MOVE_TO || pkt.cmdId === CMD.DING_GET_CFG || pkt.cmdId === CMD.DING_SET_CFG) && detail.length >= 15) {
+            applyDingStateToUi(detail);
+          } else if ((pkt.cmdId === CMD.MOTION_MOVE_ABS || pkt.cmdId === CMD.MOTION_MOVE_REL || pkt.cmdId === CMD.MOTION_SET_HOME || pkt.cmdId === CMD.MOTION_STOP || pkt.cmdId === CMD.MOTION_SET_CFG || pkt.cmdId === CMD.MOTION_GET_STATE) && detail.length >= 30) {
+            applyMotionStateToUi(detail);
+          }
+        }
+      } else if (pkt.msgType === MSG.PONG && pkt.payload.length >= 5) {
+        const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+        const rssi = dv.getInt8(4);
+        const sentAt = state.pendingPings.get(pkt.seq);
+        const rtt = sentAt ? Math.max(1, Math.round(performance.now() - sentAt)) : null;
+        state.pendingPings.delete(pkt.seq);
+        const peer = state.peers.get(pkt.nodeId);
+        if (peer) {
+          peer.rssi = rssi;
+          peer.online = true;
+          peer.lastSeen = Date.now();
+          if (rtt !== null) peer.rttMs = rtt;
+        }
+        if (pkt.nodeId === state.selectedNodeId) {
+          pushChartPoint(rssi, rtt);
+        }
+        renderFleet();
+        renderSelectedNode();
+      } else if (pkt.msgType === MSG.TELEMETRY && pkt.cmdId === CMD.TEL_HEARTBEAT && pkt.payload.length >= 8) {
+        const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+        const rssi = dv.getInt8(6);
+        const peer = state.peers.get(pkt.nodeId);
+        if (peer) {
+          peer.rssi = rssi;
+          peer.online = true;
+          peer.lastSeen = Date.now();
+        }
+        if (pkt.nodeId === state.selectedNodeId) {
+          pushChartPoint(rssi, peer ? peer.rttMs : null);
+        }
+        renderFleet();
+      } else if (pkt.msgType === MSG.EVENT && pkt.cmdId === CMD.EVT_PEER_STATE && pkt.payload.length >= 3) {
+        const nodeId = pkt.payload[0];
+        const online = pkt.payload[1] === 1;
+        showToast(`Node #${nodeId} is now ${online ? 'ONLINE' : 'OFFLINE'}`, online ? 'success' : 'warn');
+        requestPeerList();
+        requestGwInfo();
+      } else if (pkt.msgType === MSG.EVENT && pkt.nodeId === state.selectedNodeId) {
+        if (pkt.cmdId === CMD.EVT_LIGHT_STATE && pkt.payload.length >= 2) {
+          document.getElementById('lightStatusBadge').textContent =
+            `State: ${pkt.payload[0] ? 'ON' : 'OFF'} (pin ${pkt.payload[1] ? 'HIGH' : 'LOW'})`;
+        } else if (pkt.cmdId === CMD.EVT_DING_DONE && pkt.payload.length >= 2) {
+          const us = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getUint16(0, true);
+          document.getElementById('dingStatusBadge').textContent = `State: IDLE (${us} µs)`;
+        } else if (pkt.cmdId === CMD.EVT_MOTION_DONE && pkt.payload.length >= 5) {
+          const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+          const pos = dv.getInt32(0, true);
+          const reason = ['REACHED', 'STOPPED', 'HOMED'][pkt.payload[4]] || 'DONE';
+          document.getElementById('motionStatusBadge').textContent = `Pos: ${pos} · ${reason}`;
+          if (state.selectedNodeId !== null) sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_GET_STATE });
+        }
+      }
+    }
+
+    async function connectUsb() {
+      if (!('serial' in navigator)) {
+        document.getElementById('webSerialNotice').classList.remove('hidden');
+        showToast('Web Serial API is not supported in this browser.', 'warn');
+        return;
+      }
+      try {
+        await disconnectAll();
+        const port = await navigator.serial.requestPort();
+        const baudRate = parseInt(document.getElementById('baudSelect').value, 10) || 115200;
+        await port.open({ baudRate });
+        state.port = port;
+        state.writer = port.writable.getWriter();
+        state.reader = port.readable.getReader();
+        state.mode = 'usb';
+        updateConnectionUi();
+        showToast(`Connected via USB-CDC at ${baudRate} baud`, 'success');
+        readSerialLoop();
+        await requestGwInfo();
+        await requestPeerList();
+      } catch (err) {
+        if (err.name !== 'NotFoundError') {
+          showToast(`USB connect failed: ${err.message}`, 'error');
+        }
+      }
+    }
+
+    async function readSerialLoop() {
+      try {
+        while (state.mode === 'usb' && state.reader) {
+          const { value, done } = await state.reader.read();
+          if (done) break;
+          if (value) hostDecoder.feed(value);
+        }
+      } catch (err) {
+        if (state.mode === 'usb') {
+          showToast(`Serial disconnected: ${err.message}`, 'warn');
+          await disconnectAll();
+        }
+      }
+    }
+
+    function startDemoMode() {
+      disconnectAll().then(() => {
+        state.mode = 'demo';
+        updateConnectionUi();
+        showToast('Virtual ESP32-S3 Gateway + 3 ESP32-C3 nodes started', 'success');
+        requestGwInfo();
+        requestPeerList();
+
+        // Emit simulated heartbeats every 2.5s
+        const hbTimer = setInterval(() => {
+          if (state.mode !== 'demo') return;
+          demoSim.nodes.forEach((n) => {
+            n.rssi = Math.max(-88, Math.min(-32, n.rssi + Math.floor(Math.random() * 5) - 2));
+            const hb = new Uint8Array(8);
+            const dv = new DataView(hb.buffer);
+            dv.setUint32(0, Math.floor(performance.now()), true);
+            dv.setUint16(4, 3850, true);
+            dv.setInt8(6, n.rssi);
+            hb[7] = 0;
+            demoSim.sendToHost({
+              flags: FLAG_NONE, msgType: MSG.TELEMETRY, seq: 0,
+              nodeId: n.nodeId, cmdId: CMD.TEL_HEARTBEAT, payload: hb
+            });
+          });
+        }, 2500);
+        state.demoTimers.push(hbTimer);
+      });
+    }
+
+    async function disconnectAll() {
+      state.demoTimers.forEach(t => { clearInterval(t); clearTimeout(t); });
+      state.demoTimers = [];
+      if (state.demoPairExpireTimer) { clearTimeout(state.demoPairExpireTimer); state.demoPairExpireTimer = null; }
+      if (state.pairTimer) { clearInterval(state.pairTimer); state.pairTimer = null; }
+      state.pairRemaining = 0;
+      document.getElementById('btnPairText').textContent = 'Pair 30s';
+
+      if (state.reader) {
+        try { await state.reader.cancel(); } catch (_) {}
+        try { state.reader.releaseLock(); } catch (_) {}
+        state.reader = null;
+      }
+      if (state.writer) {
+        try { state.writer.releaseLock(); } catch (_) {}
+        state.writer = null;
+      }
+      if (state.port) {
+        try { await state.port.close(); } catch (_) {}
+        state.port = null;
+      }
+      state.mode = 'disconnected';
+      state.peers.clear();
+      state.peerPageBuf = null;
+      state.pendingPings.clear();
+      state.pendingChannel = null;
+      state.txCount = 0;
+      state.rxCount = 0;
+      state.selectedNodeId = null;
+      state.lastFetchedRoleNode = null;
+      resetChart();
+      updateStatsUi();
+      updateConnectionUi();
+      renderFleet();
+      renderSelectedNode();
+    }
+
+    /* ====================================================================== */
+    /* 5. High-Level Protocol Commands                                        */
+    /* ====================================================================== */
+    function requestGwInfo() {
+      return sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_GET_INFO });
+    }
+
+    function requestPeerList(startIndex = 0) {
+      return sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_LIST_PEERS, payload: new Uint8Array([startIndex & 0xFF]) });
+    }
+
+    async function pingNode(nodeId) {
+      const payload = new Uint8Array(4);
+      new DataView(payload.buffer).setUint32(0, Math.floor(performance.now()) >>> 0, true);
+      const seq = await sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.PING, nodeId, cmdId: 0, payload });
+      if (seq !== null) state.pendingPings.set(seq, performance.now());
+    }
+
+    function sendGpioCmd(nodeId, pin, value) {
+      return sendPacket({
+        flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId,
+        cmdId: CMD.NODE_SET_GPIO, payload: new Uint8Array([pin & 0xFF, value & 0xFF])
+      });
+    }
+
+    function readGpioCmd(nodeId, pin) {
+      return sendPacket({
+        flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId,
+        cmdId: CMD.NODE_GET_GPIO, payload: new Uint8Array([pin & 0xFF])
+      });
+    }
+
+    function sendPwmCmd(nodeId, ch, dutyU16, freqHz) {
+      const payload = new Uint8Array(7);
+      const dv = new DataView(payload.buffer);
+      payload[0] = ch & 0xFF;
+      dv.setUint16(1, dutyU16 & 0xFFFF, true);
+      dv.setUint32(3, freqHz >>> 0, true);
+      return sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId, cmdId: CMD.NODE_SET_PWM, payload });
+    }
+
+    /* ====================================================================== */
+    /* 6. UI Rendering & Chart.js                                             */
+    /* ====================================================================== */
+    const chartCtx = document.getElementById('telemetryChart').getContext('2d');
+    const telemetryChart = (typeof Chart !== 'undefined') ? new Chart(chartCtx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'RSSI (dBm)',
+            data: [],
+            borderColor: '#38bdf8',
+            backgroundColor: 'rgba(56, 189, 248, 0.12)',
+            tension: 0.3,
+            fill: true,
+            yAxisID: 'yRssi',
+            pointRadius: 2.5
+          },
+          {
+            label: 'Ping RTT (ms)',
+            data: [],
+            borderColor: '#34d399',
+            backgroundColor: 'rgba(52, 211, 153, 0.1)',
+            tension: 0.25,
+            spanGaps: true,
+            yAxisID: 'yRtt',
+            pointRadius: 3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: '#94a3b8', font: { size: 11 } } }
+        },
+        scales: {
+          x: { ticks: { color: '#64748b', maxTicksLimit: 6, font: { size: 10 } }, grid: { color: 'rgba(51,65,85,0.35)' } },
+          yRssi: {
+            type: 'linear', position: 'left', min: -100, max: -20,
+            ticks: { color: '#38bdf8', font: { size: 10 } },
+            grid: { color: 'rgba(51,65,85,0.35)' }
+          },
+          yRtt: {
+            type: 'linear', position: 'right', min: 0, suggestedMax: 40,
+            ticks: { color: '#34d399', font: { size: 10 } },
+            grid: { drawOnChartArea: false }
+          }
+        }
+      }
+    }) : null;
+
+    function pushChartPoint(rssi, rtt) {
+      const nowLabel = new Date().toLocaleTimeString([], { minute: '2-digit', second: '2-digit' });
+      const pts = state.chartPoints;
+      pts.labels.push(nowLabel);
+      pts.rssi.push(rssi);
+      pts.rtt.push(rtt !== null ? rtt : null);
+      if (pts.labels.length > 24) {
+        pts.labels.shift(); pts.rssi.shift(); pts.rtt.shift();
+      }
+      if (telemetryChart) {
+        telemetryChart.data.labels = pts.labels;
+        telemetryChart.data.datasets[0].data = pts.rssi;
+        telemetryChart.data.datasets[1].data = pts.rtt;
+        telemetryChart.update();
+      }
+      document.getElementById('chartMetrics').textContent =
+        `RSSI: ${rssi} dBm · RTT: ${rtt !== null ? rtt + ' ms' : '—'}`;
+    }
+
+    function resetChart() {
+      state.chartPoints = { labels: [], rssi: [], rtt: [] };
+      if (telemetryChart) {
+        telemetryChart.data.labels = [];
+        telemetryChart.data.datasets[0].data = [];
+        telemetryChart.data.datasets[1].data = [];
+        telemetryChart.update();
+      }
+      document.getElementById('chartMetrics').textContent = 'RSSI: — dBm · RTT: — ms';
+    }
+
+    function updateConnectionUi() {
+      const dot = document.getElementById('connDot');
+      const status = document.getElementById('connStatus');
+      const usbBtnText = document.getElementById('btnConnectUsbText');
+      const demoBtnText = document.getElementById('btnDemoModeText');
+
+      if (state.mode === 'usb') {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        status.textContent = 'Connected (WebSerial USB-CDC)';
+        usbBtnText.textContent = 'Disconnect';
+        demoBtnText.textContent = 'Start Demo';
+      } else if (state.mode === 'demo') {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]';
+        status.textContent = 'Demo Mode (Virtual Gateway)';
+        usbBtnText.textContent = 'Connect USB';
+        demoBtnText.textContent = 'Stop Demo';
+      } else {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-slate-500';
+        status.textContent = 'Disconnected';
+        usbBtnText.textContent = 'Connect USB';
+        demoBtnText.textContent = 'Start Demo';
+        state.gwInfo = { fw: '-', channel: 1, mac: '--:--:--:--:--:--', pairing: false };
+        renderGatewayBar();
+      }
+    }
+
+    function renderGatewayBar() {
+      document.getElementById('gwMac').textContent = state.gwInfo.mac;
+      document.getElementById('gwFw').textContent = state.gwInfo.fw;
+      document.getElementById('gwPeerCount').textContent = String(state.peers.size);
+      document.getElementById('channelSelect').value = String(state.gwInfo.channel);
+    }
+
+    function updateStatsUi() {
+      document.getElementById('pktStats').textContent = `${state.txCount} / ${state.rxCount}`;
+      document.getElementById('gwPeerCount').textContent = String(state.peers.size);
+    }
+
+    function rssiColor(rssi) {
+      if (rssi >= -55) return 'text-emerald-400';
+      if (rssi >= -72) return 'text-amber-400';
+      return 'text-rose-400';
+    }
+
+    function renderFleet() {
+      const container = document.getElementById('nodeList');
+      const peers = Array.from(state.peers.values()).sort((a, b) => a.nodeId - b.nodeId);
+      const onlineCount = peers.filter(p => p.online).length;
+      document.getElementById('fleetSummary').textContent = `${onlineCount} / ${peers.length} online`;
+      document.getElementById('gwPeerCount').textContent = String(peers.length);
+
+      if (peers.length === 0) {
+        container.innerHTML = `
+          <div class="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center text-xs text-slate-400">
+            No ESP32-C3 peers paired yet.<br />
+            <span class="text-slate-500">Click <strong>Start Demo</strong> or connect your ESP32-S3 and click <strong>Pair 30s</strong>.</span>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = peers.map(p => {
+        const selected = p.nodeId === state.selectedNodeId;
+        const borderCls = selected ? 'border-sky-500/80 bg-sky-500/10' : 'border-slate-800 bg-slate-900/70 hover:border-slate-700';
+        const dotCls = p.online ? 'bg-emerald-400' : 'bg-slate-600';
+        const typeLabel = DEV_TYPES[p.deviceType] || 'Custom';
+        return `
+          <div data-node-card="${p.nodeId}" class="rounded-xl border ${borderCls} p-3.5 cursor-pointer transition">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
+                  <span class="text-sm font-semibold text-slate-100 truncate">${escapeHtml(p.alias)}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-code text-[11px]">#${p.nodeId}</span>
+                </div>
+                <div class="text-[11px] font-mono-code text-slate-400 mt-1">${p.mac} · <span class="text-sky-300/90">${typeLabel}</span></div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-mono-code font-medium ${rssiColor(p.rssi)}">${p.rssi} dBm</div>
+                <div class="text-[11px] font-mono-code text-slate-500">${p.rttMs !== null ? p.rttMs + ' ms' : 'ready'}</div>
+              </div>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-slate-800/70 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button data-quick-toggle="${p.nodeId}" class="px-2 py-1 rounded bg-slate-800 hover:bg-sky-600 text-[11px] text-slate-200 transition">Toggle GPIO 8</button>
+                <button data-quick-ping="${p.nodeId}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 transition">Ping</button>
+              </div>
+              <button data-remove-peer="${p.nodeId}" class="px-2 py-1 rounded text-[11px] text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition">Remove</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      container.querySelectorAll('[data-node-card]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          const id = parseInt(el.getAttribute('data-node-card'), 10);
+          if (state.selectedNodeId !== id) {
+            state.selectedNodeId = id;
+            resetChart();
+            const peer = state.peers.get(id);
+            if (peer) pushChartPoint(peer.rssi, peer.rttMs);
+          }
+          renderFleet();
+          renderSelectedNode();
+        });
+      });
+
+      container.querySelectorAll('[data-quick-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = parseInt(btn.getAttribute('data-quick-toggle'), 10);
+          sendGpioCmd(id, 8, 2);
+        });
+      });
+
+      container.querySelectorAll('[data-quick-ping]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = parseInt(btn.getAttribute('data-quick-ping'), 10);
+          pingNode(id);
+        });
+      });
+
+      container.querySelectorAll('[data-remove-peer]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = parseInt(btn.getAttribute('data-remove-peer'), 10);
+          sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: id, cmdId: CMD.GW_REMOVE_PEER });
+        });
+      });
+    }
+
+    function selectTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.ctrl-tab').forEach(b => {
+        const active = b.getAttribute('data-tab') === tab;
+        b.className = active
+          ? 'ctrl-tab px-3 py-1.5 rounded-md text-xs font-medium bg-sky-600 text-white transition'
+          : 'ctrl-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-slate-200 transition';
+      });
+      document.getElementById('tabRole').classList.toggle('hidden', tab !== 'role');
+      document.getElementById('tabGpio').classList.toggle('hidden', tab !== 'gpio');
+      document.getElementById('tabPwm').classList.toggle('hidden', tab !== 'pwm');
+      document.getElementById('tabRaw').classList.toggle('hidden', tab !== 'raw');
+    }
+
+    function applyLightStateToUi(d) {
+      const [on, phys, pin, inv, boot] = d;
+      document.getElementById('lightStatusBadge').textContent = `State: ${on ? 'ON' : 'OFF'} (pin ${phys ? 'HIGH' : 'LOW'})`;
+      document.getElementById('lightPinInput').value = String(pin);
+      document.getElementById('lightInvertCheck').checked = inv === 1;
+      document.getElementById('lightBootSelect').value = String(boot);
+    }
+
+    function syncDingUnitUi(minUs = 500, maxUs = 2500) {
+      const unit = parseInt(document.getElementById('dingUnitSelect').value, 10) || 0;
+      const slider = document.getElementById('dingMoveSlider');
+      slider.min = unit === 0 ? '0' : String(minUs);
+      slider.max = unit === 0 ? '180' : String(maxUs);
+    }
+
+    function applyDingStateToUi(d) {
+      const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+      const pin = d[0], unit = d[1];
+      const zeroUs = dv.getUint16(2, true), dingUs = dv.getUint16(4, true);
+      const dwellMs = dv.getUint16(6, true), minUs = dv.getUint16(8, true), maxUs = dv.getUint16(10, true);
+      const running = d[12] === 1, curUs = dv.getUint16(13, true);
+      const toDisplay = (us) => unit === 0 ? Math.round(((us - minUs) * 180) / Math.max(1, maxUs - minUs)) : us;
+      document.getElementById('dingPinInput').value = String(pin);
+      document.getElementById('dingUnitSelect').value = String(unit);
+      document.getElementById('dingMinUsInput').value = String(minUs);
+      document.getElementById('dingMaxUsInput').value = String(maxUs);
+      document.getElementById('dingZeroInput').value = String(toDisplay(zeroUs));
+      document.getElementById('dingPosInput').value = String(toDisplay(dingUs));
+      document.getElementById('dingDwellInput').value = String(dwellMs);
+      syncDingUnitUi(minUs, maxUs);
+      const dispCur = toDisplay(curUs);
+      document.getElementById('dingMoveSlider').value = String(dispCur);
+      document.getElementById('dingMoveInput').value = String(dispCur);
+      document.getElementById('dingStatusBadge').textContent = `State: ${running ? 'DWELLING' : 'IDLE'} (${curUs} µs)`;
+    }
+
+    function applyMotionStateToUi(d) {
+      const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+      const curPos = dv.getInt32(0, true), tgtPos = dv.getInt32(4, true);
+      const spd = dv.getUint32(8, true), acc = dv.getUint32(12, true);
+      const moving = d[16] === 1, homed = d[17] === 1;
+      const stepPin = dv.getInt8(22), dirPin = dv.getInt8(23), enPin = dv.getInt8(24), homePin = dv.getInt8(25);
+      const maxSteps = dv.getInt32(26, true);
+      document.getElementById('motionStatusBadge').textContent =
+        `Pos: ${curPos} · Target: ${tgtPos} · ${moving ? 'MOVING' : 'IDLE'}${homed ? ' · HOMED' : ''}`;
+      document.getElementById('motionPinsBadge').textContent =
+        `STEP ${stepPin} · DIR ${dirPin} · EN ${enPin >= 0 ? enPin : 'off'} · HOME ${homePin >= 0 ? homePin : 'sw'}`;
+      document.getElementById('motionSpeedInput').value = String(spd);
+      document.getElementById('motionAccelInput').value = String(acc);
+      document.getElementById('motionMaxInput').value = String(maxSteps);
+      document.getElementById('motionDirInvCheck').checked = d[18] === 1;
+      document.getElementById('motionEnInvCheck').checked = d[19] === 1;
+      document.getElementById('motionAutoDisCheck').checked = d[20] === 1;
+      document.getElementById('motionHomeLowCheck').checked = d[21] === 1;
+    }
+
+    function renderRolePanel(peer) {
+      const type = peer ? peer.deviceType : 0;
+      document.getElementById('roleNone').classList.toggle('hidden', type === 0x06 || type === 0x07 || type === 0x08);
+      document.getElementById('roleDing').classList.toggle('hidden', type !== 0x06);
+      document.getElementById('roleMotion').classList.toggle('hidden', type !== 0x07);
+      document.getElementById('roleLight').classList.toggle('hidden', type !== 0x08);
+    }
+
+    function requestSelectedRoleState(peer) {
+      if (!peer) return;
+      if (peer.deviceType === 0x08) {
+        sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: peer.nodeId, cmdId: CMD.LIGHT_GET_CFG });
+      } else if (peer.deviceType === 0x06) {
+        sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: peer.nodeId, cmdId: CMD.DING_GET_CFG });
+      } else if (peer.deviceType === 0x07) {
+        sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: peer.nodeId, cmdId: CMD.MOTION_GET_STATE });
+      }
+    }
+
+    function renderSelectedNode() {
+      const peer = state.peers.get(state.selectedNodeId);
+      const hasNode = Boolean(peer);
+      const badge = document.getElementById('selectedNodeIdBadge');
+      const title = document.getElementById('selectedNodeTitle');
+      const meta = document.getElementById('selectedNodeMeta');
+
+      const actionBtns = [
+        'btnPingNode', 'btnRenameNode', 'btnRebootNode',
+        'btnGpioHigh', 'btnGpioLow', 'btnGpioToggle', 'btnGpioRead', 'btnSendPwm'
+      ];
+      actionBtns.forEach(id => { document.getElementById(id).disabled = !hasNode; });
+      document.getElementById('btnSendRaw').disabled = (state.mode === 'disconnected');
+      renderRolePanel(peer);
+
+      if (!hasNode) {
+        title.textContent = 'No Node Selected';
+        badge.classList.add('hidden');
+        meta.textContent = state.mode === 'disconnected'
+          ? 'Connect your ESP32-S3 gateway or start Demo Mode to control nodes.'
+          : 'Select an ESP32-C3 node card from the fleet list.';
+        return;
+      }
+
+      title.textContent = peer.alias;
+      badge.textContent = `ID #${peer.nodeId}`;
+      badge.classList.remove('hidden');
+      meta.textContent = `${peer.mac} · ${DEV_TYPES[peer.deviceType] || 'Custom'} · ${peer.online ? 'Online' : 'Offline'} · ${peer.rssi} dBm`;
+      document.getElementById('rawNodeId').value = peer.nodeId.toString(16).padStart(2, '0').toUpperCase();
+      if (state.lastFetchedRoleNode !== `${peer.nodeId}:${peer.deviceType}`) {
+        state.lastFetchedRoleNode = `${peer.nodeId}:${peer.deviceType}`;
+        if (peer.deviceType === 0x06 || peer.deviceType === 0x07 || peer.deviceType === 0x08) {
+          selectTab('role');
+          requestSelectedRoleState(peer);
+        }
+      }
+    }
+
+    function describePacket(pkt) {
+      const cmdName = CMD_NAMES[pkt.cmdId] || (pkt.cmdId ? `0x${pkt.cmdId.toString(16).toUpperCase()}` : '-');
+      if (pkt.msgType === MSG.RESP && pkt.payload.length >= 2) {
+        const st = STATUS[pkt.payload[0]] || 'ERR';
+        const dLen = pkt.payload[1];
+        if (pkt.cmdId === CMD.NODE_GET_GPIO && pkt.payload[0] === 0 && dLen >= 2) {
+          return `${cmdName} -> GPIO ${pkt.payload[2]}=${pkt.payload[3]}`;
+        }
+        if (pkt.cmdId === CMD.GW_SET_CHANNEL && pkt.payload[0] === 0 && dLen >= 1) {
+          return `${cmdName} -> OK (CH ${pkt.payload[2]})`;
+        }
+        return `${cmdName} -> ${st} (${dLen}B)`;
+      }
+      if (pkt.msgType === MSG.PONG && pkt.payload.length >= 5) {
+        const rssi = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getInt8(4);
+        return `PONG (RSSI ${rssi} dBm)`;
+      }
+      if (pkt.msgType === MSG.TELEMETRY && pkt.cmdId === CMD.TEL_HEARTBEAT && pkt.payload.length >= 8) {
+        const rssi = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getInt8(6);
+        return `HEARTBEAT (RSSI ${rssi} dBm)`;
+      }
+      if (pkt.msgType === MSG.EVENT && pkt.cmdId === CMD.EVT_PEER_STATE && pkt.payload.length >= 3) {
+        const online = pkt.payload[1] === 1 ? 'ONLINE' : 'OFFLINE';
+        const rssi = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getInt8(2);
+        return `PEER #${pkt.payload[0]} ${online} (RSSI ${rssi} dBm)`;
+      }
+      if (pkt.msgType === MSG.CMD && pkt.cmdId === CMD.NODE_SET_GPIO && pkt.payload.length >= 2) {
+        const mode = pkt.payload[1] === 2 ? 'TOGGLE' : (pkt.payload[1] === 1 ? 'HIGH' : 'LOW');
+        return `${cmdName} GPIO ${pkt.payload[0]} -> ${mode}`;
+      }
+      if (pkt.msgType === MSG.CMD && pkt.cmdId === CMD.NODE_SET_PWM && pkt.payload.length >= 7) {
+        const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+        return `${cmdName} CH${pkt.payload[0]} duty=${dv.getUint16(1, true)} freq=${dv.getUint32(3, true)}Hz`;
+      }
+      if (pkt.msgType === MSG.EVENT && pkt.cmdId === CMD.EVT_LIGHT_STATE && pkt.payload.length >= 2) {
+        return `LIGHT ${pkt.payload[0] ? 'ON' : 'OFF'} (pin ${pkt.payload[1] ? 'HIGH' : 'LOW'})`;
+      }
+      if (pkt.msgType === MSG.EVENT && pkt.cmdId === CMD.EVT_DING_DONE && pkt.payload.length >= 2) {
+        const us = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength).getUint16(0, true);
+        return `DING_DONE (${us} µs)`;
+      }
+      if (pkt.msgType === MSG.EVENT && pkt.cmdId === CMD.EVT_MOTION_DONE && pkt.payload.length >= 5) {
+        const dv = new DataView(pkt.payload.buffer, pkt.payload.byteOffset, pkt.payload.byteLength);
+        return `MOTION_DONE pos=${dv.getInt32(0, true)} (${['REACHED', 'STOPPED', 'HOMED'][pkt.payload[4]] || pkt.payload[4]})`;
+      }
+      return `${cmdName} (${pkt.payload ? pkt.payload.length : 0}B)`;
+    }
+
+    function addLog(dir, pkt) {
+      const entry = {
+        time: new Date().toLocaleTimeString([], { hour12: false }),
+        dir,
+        seq: pkt.seq,
+        nodeId: pkt.nodeId,
+        type: MSG_NAMES[pkt.msgType] || `0x${pkt.msgType.toString(16)}`,
+        desc: describePacket(pkt),
+        hex: toHex(pkt.raw)
+      };
+      state.logs.unshift(entry);
+      if (state.logs.length > 120) state.logs.pop();
+      if (!state.logPaused) renderLogs();
+    }
+
+    function renderLogs() {
+      const tbody = document.getElementById('logTableBody');
+      const filtered = state.logs.filter(l => state.logFilter === 'ALL' || l.dir === state.logFilter);
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-500 font-sans">No packets match current filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.slice(0, 60).map(l => {
+        const dirCls = l.dir === 'TX' ? 'text-sky-400' : 'text-emerald-400';
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-1.5 px-3 text-slate-500">${l.time}</td>
+            <td class="py-1.5 px-2 font-semibold ${dirCls}">${l.dir}</td>
+            <td class="py-1.5 px-2 text-slate-400">${l.seq}</td>
+            <td class="py-1.5 px-2 text-slate-300">#${l.nodeId}</td>
+            <td class="py-1.5 px-2 text-slate-200">${l.type}</td>
+            <td class="py-1.5 px-2 text-slate-300">${escapeHtml(l.desc)}</td>
+            <td class="py-1.5 px-3 text-slate-500 truncate max-w-xs">${l.hex}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    function showToast(message, level = 'info') {
+      const colors = {
+        info: 'border-sky-500/40 bg-slate-900 text-sky-200',
+        success: 'border-emerald-500/40 bg-slate-900 text-emerald-200',
+        warn: 'border-amber-500/40 bg-slate-900 text-amber-200',
+        error: 'border-rose-500/40 bg-slate-900 text-rose-200'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-lg border px-3.5 py-2.5 text-xs shadow-lg transition-opacity duration-300 ${colors[level] || colors.info}`;
+      el.textContent = message;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function updatePwmHint() {
+      const rawFreq = parseInt(document.getElementById('pwmFreqInput').value, 10) || 1;
+      const freq = Math.max(1, Math.min(312500, rawFreq));
+      /* ESP32-C3 LEDC hardware supports up to 14-bit resolution off the 80 MHz APB clock */
+      const maxBits = Math.min(14, Math.max(1, Math.floor(Math.log2(80000000 / freq))));
+      const maxFreqForBits = Math.floor(80000000 / (1 << maxBits));
+      document.getElementById('pwmResHint').textContent = `${maxBits}-bit (up to ${(maxFreqForBits / 1000).toFixed(1)} kHz)`;
+    }
+
+    function readValidatedGpioPin() {
+      const pin = parseInt(document.getElementById('gpioPinInput').value, 10);
+      if (!Number.isInteger(pin) || pin < 0 || pin > 21) {
+        showToast('ESP32-C3 GPIO pin must be 0..21.', 'warn');
+        return null;
+      }
+      if ((pin >= 11 && pin <= 17) || pin === 18 || pin === 19) {
+        showToast(`GPIO ${pin} is reserved (SPI flash / USB-CDC) on ESP32-C3.`, 'warn');
+        return null;
+      }
+      return pin;
+    }
+
+    /* ====================================================================== */
+    /* 7. Event Wiring                                                        */
+    /* ====================================================================== */
+    document.getElementById('btnConnectUsb').addEventListener('click', () => {
+      if (state.mode === 'usb') disconnectAll();
+      else connectUsb();
+    });
+
+    document.getElementById('btnDemoMode').addEventListener('click', () => {
+      if (state.mode === 'demo') disconnectAll();
+      else startDemoMode();
+    });
+
+    document.getElementById('btnSetChannel').addEventListener('click', () => {
+      const ch = parseInt(document.getElementById('channelSelect').value, 10);
+      state.pendingChannel = ch;
+      sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_SET_CHANNEL, payload: new Uint8Array([ch]) });
+    });
+
+    document.getElementById('btnPair').addEventListener('click', () => {
+      if (state.mode === 'disconnected') {
+        showToast('Connect USB or start Demo Mode first.', 'warn');
+        return;
+      }
+      if (state.pairRemaining > 0 || state.gwInfo.pairing) {
+        if (state.pairTimer) { clearInterval(state.pairTimer); state.pairTimer = null; }
+        state.pairRemaining = 0;
+        state.gwInfo.pairing = false;
+        document.getElementById('btnPairText').textContent = 'Pair 30s';
+        sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_PAIR_STOP });
+        return;
+      }
+      const p = new Uint8Array(2);
+      new DataView(p.buffer).setUint16(0, 30, true);
+      state.gwInfo.pairing = true;
+      sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_PAIR_START, payload: p });
+      state.pairRemaining = 30;
+      document.getElementById('btnPairText').textContent = `Pairing (${state.pairRemaining}s)`;
+      state.pairTimer = setInterval(() => {
+        state.pairRemaining--;
+        if (state.pairRemaining <= 0) {
+          clearInterval(state.pairTimer);
+          state.pairTimer = null;
+          state.gwInfo.pairing = false;
+          document.getElementById('btnPairText').textContent = 'Pair 30s';
+        } else {
+          document.getElementById('btnPairText').textContent = `Pairing (${state.pairRemaining}s)`;
+        }
+      }, 1000);
+    });
+
+    document.getElementById('btnRefreshPeers').addEventListener('click', () => {
+      requestGwInfo();
+      requestPeerList();
+    });
+
+    document.getElementById('btnRebootGw').addEventListener('click', () => {
+      sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_REBOOT });
+    });
+
+    document.getElementById('btnPingNode').addEventListener('click', () => {
+      if (state.selectedNodeId !== null) pingNode(state.selectedNodeId);
+    });
+
+    document.getElementById('btnRebootNode').addEventListener('click', () => {
+      if (state.selectedNodeId !== null) {
+        sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.NODE_REBOOT });
+      }
+    });
+
+    // Rename Modal
+    document.getElementById('btnRenameNode').addEventListener('click', () => {
+      const peer = state.peers.get(state.selectedNodeId);
+      if (!peer) return;
+      state.renameTargetId = peer.nodeId;
+      document.getElementById('renameInput').value = peer.alias;
+      document.getElementById('renameModal').classList.remove('hidden');
+      document.getElementById('renameInput').focus();
+    });
+    document.getElementById('btnRenameCancel').addEventListener('click', () => {
+      document.getElementById('renameModal').classList.add('hidden');
+    });
+    document.getElementById('btnRenameSave').addEventListener('click', () => {
+      const alias = document.getElementById('renameInput').value.trim();
+      if (!alias || state.renameTargetId === null) return;
+      if (!/^[\x20-\x7E]{1,15}$/.test(alias)) {
+        showToast('Alias must be 1..15 printable ASCII characters.', 'warn');
+        return;
+      }
+      const payload = new Uint8Array(17);
+      payload[0] = state.renameTargetId;
+      for (let i = 0; i < alias.length; i++) payload[1 + i] = alias.charCodeAt(i);
+      sendPacket({ flags: FLAG_GW_LOCAL | FLAG_ACK_REQ, msgType: MSG.GW_CTRL, nodeId: NODE_GATEWAY, cmdId: CMD.GW_RENAME_PEER, payload });
+      document.getElementById('renameModal').classList.add('hidden');
+    });
+
+    // Control Tabs
+    document.querySelectorAll('.ctrl-tab').forEach(btn => {
+      btn.addEventListener('click', () => selectTab(btn.getAttribute('data-tab')));
+    });
+
+    // Role Controls: LightSwitch
+    const sendLightSet = (v) => state.selectedNodeId !== null && sendPacket({
+      flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.LIGHT_SET, payload: new Uint8Array([v])
+    });
+    document.getElementById('btnLightOn').addEventListener('click', () => sendLightSet(1));
+    document.getElementById('btnLightOff').addEventListener('click', () => sendLightSet(0));
+    document.getElementById('btnLightToggle').addEventListener('click', () => sendLightSet(2));
+    document.getElementById('btnLightRefresh').addEventListener('click', () => requestSelectedRoleState(state.peers.get(state.selectedNodeId)));
+    document.getElementById('btnLightSaveCfg').addEventListener('click', () => {
+      if (state.selectedNodeId === null) return;
+      const pin = parseInt(document.getElementById('lightPinInput').value, 10);
+      if (!Number.isInteger(pin) || pin < 0 || pin > 21 || (pin >= 11 && pin <= 19)) {
+        showToast('Invalid or reserved ESP32-C3 GPIO pin.', 'warn'); return;
+      }
+      const inv = document.getElementById('lightInvertCheck').checked ? 1 : 0;
+      const boot = parseInt(document.getElementById('lightBootSelect').value, 10) || 0;
+      sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.LIGHT_SET_CFG, payload: new Uint8Array([pin, inv, boot]) });
+    });
+
+    // Role Controls: DingTrigger
+    document.getElementById('dingUnitSelect').addEventListener('change', () => {
+      syncDingUnitUi(
+        parseInt(document.getElementById('dingMinUsInput').value, 10) || 500,
+        parseInt(document.getElementById('dingMaxUsInput').value, 10) || 2500
+      );
+    });
+    document.getElementById('dingMoveSlider').addEventListener('input', (e) => {
+      document.getElementById('dingMoveInput').value = e.target.value;
+    });
+    document.getElementById('btnDingFire').addEventListener('click', () => {
+      if (state.selectedNodeId === null) return;
+      const p = new Uint8Array(2); new DataView(p.buffer).setUint16(0, 0, true);
+      sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.DING_FIRE, payload: p });
+    });
+    document.getElementById('btnDingMove').addEventListener('click', () => {
+      if (state.selectedNodeId === null) return;
+      const unit = parseInt(document.getElementById('dingUnitSelect').value, 10) || 0;
+      const val = parseInt(document.getElementById('dingMoveInput').value, 10) || 0;
+      const p = new Uint8Array(3); p[0] = unit; new DataView(p.buffer).setUint16(1, val, true);
+      sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.DING_MOVE_TO, payload: p });
+    });
+    document.getElementById('btnDingRefresh').addEventListener('click', () => requestSelectedRoleState(state.peers.get(state.selectedNodeId)));
+    document.getElementById('btnDingSaveCfg').addEventListener('click', () => {
+      if (state.selectedNodeId === null) return;
+      const pin = parseInt(document.getElementById('dingPinInput').value, 10);
+      const unit = parseInt(document.getElementById('dingUnitSelect').value, 10) || 0;
+      const zeroVal = parseInt(document.getElementById('dingZeroInput').value, 10) || 0;
+      const dingVal = parseInt(document.getElementById('dingPosInput').value, 10) || 0;
+      const dwellMs = parseInt(document.getElementById('dingDwellInput').value, 10) || 250;
+      const minUs = parseInt(document.getElementById('dingMinUsInput').value, 10) || 500;
+      const maxUs = parseInt(document.getElementById('dingMaxUsInput').value, 10) || 2500;
+      const p = new Uint8Array(12); const dv = new DataView(p.buffer);
+      p[0] = pin; p[1] = unit;
+      dv.setUint16(2, zeroVal, true); dv.setUint16(4, dingVal, true);
+      dv.setUint16(6, dwellMs, true); dv.setUint16(8, minUs, true); dv.setUint16(10, maxUs, true);
+      sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.DING_SET_CFG, payload: p });
+    });
+
+    // Role Controls: MotionTrigger
+    const sendMotionI32 = (cmdId, val) => {
+      if (state.selectedNodeId === null) return;
+      const p = new Uint8Array(4); new DataView(p.buffer).setInt32(0, val | 0, true);
+      sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId, payload: p });
+    };
+    document.getElementById('btnMotionMoveAbs').addEventListener('click', () => sendMotionI32(CMD.MOTION_MOVE_ABS, parseInt(document.getElementById('motionAbsInput').value, 10) || 0));
+    document.getElementById('btnMotionMoveRel').addEventListener('click', () => sendMotionI32(CMD.MOTION_MOVE_REL, parseInt(document.getElementById('motionRelInput').value, 10) || 0));
+    document.getElementById('btnMotionZero').addEventListener('click', () => state.selectedNodeId !== null && sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_SET_HOME, payload: new Uint8Array([0]) }));
+    document.getElementById('btnMotionHomeSeek').addEventListener('click', () => state.selectedNodeId !== null && sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_SET_HOME, payload: new Uint8Array([1]) }));
+    document.getElementById('btnMotionStop').addEventListener('click', () => state.selectedNodeId !== null && sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_STOP, payload: new Uint8Array([0]) }));
+    document.getElementById('btnMotionEStop').addEventListener('click', () => state.selectedNodeId !== null && sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_STOP, payload: new Uint8Array([1]) }));
+    document.getElementById('btnMotionEnOn').addEventListener('click', () => state.selectedNodeId !== null && sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_SET_ENABLE, payload: new Uint8Array([1]) }));
+    document.getElementById('btnMotionEnOff').addEventListener('click', () => state.selectedNodeId !== null && sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_SET_ENABLE, payload: new Uint8Array([0]) }));
+    document.getElementById('btnMotionRefresh').addEventListener('click', () => requestSelectedRoleState(state.peers.get(state.selectedNodeId)));
+    document.getElementById('btnMotionSaveCfg').addEventListener('click', () => {
+      if (state.selectedNodeId === null) return;
+      const p = new Uint8Array(16); const dv = new DataView(p.buffer);
+      dv.setUint32(0, parseInt(document.getElementById('motionSpeedInput').value, 10) || 1, true);
+      dv.setUint32(4, parseInt(document.getElementById('motionAccelInput').value, 10) || 1, true);
+      p[8] = document.getElementById('motionDirInvCheck').checked ? 1 : 0;
+      p[9] = document.getElementById('motionEnInvCheck').checked ? 1 : 0;
+      p[10] = document.getElementById('motionAutoDisCheck').checked ? 1 : 0;
+      p[11] = document.getElementById('motionHomeLowCheck').checked ? 1 : 0;
+      dv.setInt32(12, parseInt(document.getElementById('motionMaxInput').value, 10) || 0, true);
+      sendPacket({ flags: FLAG_ACK_REQ, msgType: MSG.CMD, nodeId: state.selectedNodeId, cmdId: CMD.MOTION_SET_CFG, payload: p });
+    });
+
+    // GPIO Controls
+    document.querySelectorAll('.quick-pin').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('gpioPinInput').value = btn.getAttribute('data-quick-pin');
+      });
+    });
+    document.getElementById('btnGpioHigh').addEventListener('click', () => {
+      const pin = readValidatedGpioPin();
+      if (pin !== null) sendGpioCmd(state.selectedNodeId, pin, 1);
+    });
+    document.getElementById('btnGpioLow').addEventListener('click', () => {
+      const pin = readValidatedGpioPin();
+      if (pin !== null) sendGpioCmd(state.selectedNodeId, pin, 0);
+    });
+    document.getElementById('btnGpioToggle').addEventListener('click', () => {
+      const pin = readValidatedGpioPin();
+      if (pin !== null) sendGpioCmd(state.selectedNodeId, pin, 2);
+    });
+    document.getElementById('btnGpioRead').addEventListener('click', () => {
+      const pin = readValidatedGpioPin();
+      if (pin !== null) readGpioCmd(state.selectedNodeId, pin);
+    });
+
+    // PWM Controls
+    document.getElementById('pwmFreqInput').addEventListener('input', updatePwmHint);
+    document.getElementById('pwmDutySlider').addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10);
+      const pct = ((val / 65535) * 100).toFixed(1);
+      document.getElementById('pwmDutyLabel').textContent = `${pct}% (${val} / 65535)`;
+      if (document.getElementById('pwmLiveSend').checked && state.selectedNodeId !== null) {
+        const now = performance.now();
+        if (now - state.lastPwmSendMs >= 50) {
+          state.lastPwmSendMs = now;
+          const ch = parseInt(document.getElementById('pwmChannel').value, 10);
+          const freq = Math.max(0, Math.min(312500, parseInt(document.getElementById('pwmFreqInput').value, 10) || 0));
+          sendPwmCmd(state.selectedNodeId, ch, val, freq);
+        }
+      }
+    });
+    document.getElementById('btnSendPwm').addEventListener('click', () => {
+      const ch = parseInt(document.getElementById('pwmChannel').value, 10);
+      const freq = parseInt(document.getElementById('pwmFreqInput').value, 10);
+      if (!Number.isInteger(freq) || freq < 0 || freq > 312500) {
+        showToast('PWM frequency must be 0..312500 Hz (0 keeps current).', 'warn');
+        return;
+      }
+      const duty = parseInt(document.getElementById('pwmDutySlider').value, 10);
+      sendPwmCmd(state.selectedNodeId, ch, duty, freq);
+    });
+
+    // Raw Command
+    document.getElementById('btnSendRaw').addEventListener('click', async () => {
+      const nodeHex = document.getElementById('rawNodeId').value.trim();
+      const cmdHex = document.getElementById('rawCmdId').value.trim();
+      if (!/^[0-9a-fA-F]{1,2}$/.test(nodeHex) || !/^[0-9a-fA-F]{1,2}$/.test(cmdHex)) {
+        showToast('Node ID and CMD ID must be 1-byte hex values (00..FF).', 'warn');
+        return;
+      }
+      const nodeId = parseInt(nodeHex, 16);
+      const cmdId = parseInt(cmdHex, 16);
+      const hexText = document.getElementById('rawPayloadHex').value.trim();
+      const tokens = hexText ? hexText.split(/\s+/) : [];
+      if (tokens.some(t => !/^[0-9a-fA-F]{1,2}$/.test(t))) {
+        showToast('Payload must be space-separated 1-byte hex values (00..FF).', 'warn');
+        return;
+      }
+      if (tokens.length > PROTO_MAX_PAYLOAD) {
+        showToast(`Payload exceeds ${PROTO_MAX_PAYLOAD} bytes.`, 'warn');
+        return;
+      }
+      const bytes = tokens.map(h => parseInt(h, 16));
+      const ack = document.getElementById('rawAckReq').checked;
+      try {
+        await sendPacket({
+          flags: ack ? FLAG_ACK_REQ : FLAG_NONE,
+          msgType: MSG.CMD,
+          nodeId,
+          cmdId,
+          payload: new Uint8Array(bytes)
+        });
+      } catch (err) {
+        showToast(`Failed to send frame: ${err.message}`, 'error');
+      }
+    });
+
+    // Packet Inspector Controls
+    document.getElementById('logFilterDir').addEventListener('change', (e) => {
+      state.logFilter = e.target.value;
+      renderLogs();
+    });
+    document.getElementById('btnPauseLog').addEventListener('click', (e) => {
+      state.logPaused = !state.logPaused;
+      e.target.textContent = state.logPaused ? 'Resume' : 'Pause';
+      if (!state.logPaused) renderLogs();
+    });
+    document.getElementById('btnClearLog').addEventListener('click', () => {
+      state.logs = [];
+      renderLogs();
+    });
+    document.getElementById('btnCopyLog').addEventListener('click', () => {
+      const text = state.logs.map(l => `${l.time} ${l.dir} seq=${l.seq} node=#${l.nodeId} ${l.type} ${l.desc} | ${l.hex}`).join('\n');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Packet log copied', 'info')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    });
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Packet log copied', 'info');
+    }
+
+    // Init
+    if (!('serial' in navigator)) {
+      document.getElementById('webSerialNotice').classList.remove('hidden');
+    }
+    updatePwmHint();
+    renderFleet();
+    renderSelectedNode();
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>
